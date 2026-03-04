@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Mochi Native Demo",
+    "slug": "mochi-native-demo",
+    "version": "1.0.0",
+    "scheme": "mochi-native-demo",
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "bundleIdentifier": "com.mochi.native.demo"
+    },
+    "android": {
+      "package": "com.mochi.native.demo"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": ["expo-router"]
+  }
+}

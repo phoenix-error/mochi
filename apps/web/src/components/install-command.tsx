@@ -16,11 +16,15 @@ export const InstallCommand = () => {
   const [active, setActive] = useState(0);
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(MANAGERS[active].command);
-    setCopied(true);
-    toast.success("Copied to clipboard");
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(MANAGERS[active].command);
+      setCopied(true);
+      toast.success("Copied to clipboard");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Failed to copy");
+    }
   };
 
   return (
@@ -29,6 +33,7 @@ export const InstallCommand = () => {
       <div className="flex gap-1 rounded-lg bg-accent/50 p-0.5">
         {MANAGERS.map((mgr, i) => (
           <button
+            aria-pressed={active === i}
             className="relative cursor-pointer rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors"
             key={mgr.id}
             onClick={() => setActive(i)}
@@ -52,6 +57,7 @@ export const InstallCommand = () => {
 
       {/* Command */}
       <button
+        aria-label={copied ? "Copied!" : `Copy ${MANAGERS[active].command}`}
         className="group flex h-10 cursor-pointer items-center gap-3 rounded-xl bg-accent pr-3 pl-4 font-medium text-sm transition-all active:scale-[0.98]"
         onClick={handleCopy}
         type="button"

@@ -1,0 +1,73 @@
+import { Table } from "@/components/table";
+
+# {"<Toaster />"}
+
+The `<Toaster />` component renders the toast container. Place it once in your app's root layout.
+
+```tsx
+import { Toaster } from "mochi";
+
+<Toaster position="top-right" richColors />
+```
+
+## Props
+
+<Table
+  headers={["Prop", "Type", "Default", "Description"]}
+  rows={[
+    ["`position`", "`Position`", "`\"bottom-right\"`", "Where toasts appear on screen"],
+    ["`expand`", "`boolean`", "`false`", "Expand all toasts by default"],
+    ["`richColors`", "`boolean`", "`false`", "Use colored backgrounds for typed toasts"],
+    ["`duration`", "`number`", "`4000`", "Default auto-close delay in ms"],
+    ["`visibleToasts`", "`number`", "`3`", "Maximum visible toasts in the stack"],
+    ["`closeButton`", "`boolean`", "`false`", "Show a close button on each toast"],
+    ["`offset`", "`Offset`", "`\"24px\"`", "Distance from viewport edges"],
+    ["`mobileOffset`", "`Offset`", "`\"16px\"`", "Distance from viewport edges on mobile"],
+    ["`gap`", "`number`", "`14`", "Gap in px between stacked toasts"],
+    ["`dir`", "`\"ltr\" | \"rtl\" | \"auto\"`", "`\"ltr\"`", "Text direction"],
+    ["`hotkey`", "`string[]`", "`[\"altKey\", \"KeyT\"]`", "Keyboard shortcut to focus toasts"],
+    ["`theme`", "`\"light\" | \"dark\" | \"system\"`", "`\"light\"`", "Color theme"],
+    ["`invert`", "`boolean`", "`false`", "Invert the toast colors"],
+    ["`toastOptions`", "`ToastOptions`", "`{}`", "Default options applied to all toasts"],
+    ["`icons`", "`ToastIcons`", "`{}`", "Custom icons for each toast type"],
+    ["`containerAriaLabel`", "`string`", "`\"Notifications\"`", "Accessible label for the container"],
+  ]}
+/>
+
+## Offset
+
+The `offset` prop controls spacing from viewport edges. It accepts a number, string, or an object:
+
+```tsx
+// Uniform offset
+<Toaster offset={32} />
+
+// Per-side offset
+<Toaster offset={{ top: 40, right: 20 }} />
+```
+
+## Position Type
+
+```tsx
+type Position =
+  | "top-left"
+  | "top-center"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-center"
+  | "bottom-right";
+```
+
+## Toast Options
+
+Default options passed via `toastOptions` apply to every toast:
+
+```tsx
+<Toaster
+  toastOptions={{
+    className: "my-toast",
+    duration: 5000,
+    closeButton: true,
+  }}
+/>
+```

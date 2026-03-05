@@ -1,19 +1,35 @@
-import { Toaster } from "mochi";
 import type { Metadata } from "next";
-import "mochi/styles.css";
+import { Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 
+const sans = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+});
+
+const mono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
-  title: "Mochi Toast Demo",
-  description: "A demo of the mochi toast library",
+  title: "Mochi — Beautiful Toast Notifications for React",
+  description:
+    "A lightweight, beautiful toast notification library for React. Simple API, rich features, zero dependencies.",
 };
 
-const RootLayout = ({ children }: { children: React.ReactNode }) => {
+const RootLayout = ({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) => {
   return (
     <html lang="en">
-      <body>
+      <body
+        className={`${sans.variable} ${mono.variable} antialiased`}
+        suppressHydrationWarning
+      >
         {children}
-        <Toaster />
       </body>
     </html>
   );

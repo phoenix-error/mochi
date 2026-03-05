@@ -1,0 +1,111 @@
+import { CodePreview } from "@/components/code-preview";
+import { Table } from "@/components/table";
+
+# Styling
+
+Mochi toasts are styled out of the box, but every part is customizable.
+
+## Class Overrides
+
+Use `className` for the toast container, or `classNames` for granular control:
+
+```tsx
+toast("Styled toast", {
+  className: "my-custom-toast",
+  classNames: {
+    toast: "bg-white shadow-lg",
+    title: "text-black font-bold",
+    description: "text-gray-500",
+    actionButton: "bg-blue-500 text-white",
+  },
+});
+```
+
+## Style Overrides
+
+Inline styles work too:
+
+```tsx
+toast("Inline styled", {
+  style: {
+    background: "#333",
+    color: "#fff",
+    border: "none",
+  },
+});
+```
+
+## Custom Icons
+
+Override icons per-toast or globally on the Toaster:
+
+```tsx
+// Per toast
+toast.success("Saved!", {
+  icon: <MyCheckIcon />,
+});
+
+// Global override
+<Toaster
+  icons={{
+    success: <MyCheckIcon />,
+    error: <MyErrorIcon />,
+  }}
+/>
+```
+
+## Duration
+
+Control how long toasts stay visible:
+
+<CodePreview
+  code={`// Per-toast duration (ms)\ntoast("This stays for 10 seconds", {\n  duration: 10000,\n});\n\n// Global default\n<Toaster duration={5000} />`}
+  actions={[{ label: "10s toast", id: "customDuration" }]}
+/>
+
+Set `duration` to `Infinity` to keep a toast visible until manually dismissed.
+
+## Dismissing Toasts
+
+Toasts are dismissible by swipe by default. You can also dismiss programmatically:
+
+<CodePreview
+  code={`const id = toast("Loading...");\n\n// Dismiss a specific toast\ntoast.dismiss(id);\n\n// Dismiss all toasts\ntoast.dismiss();`}
+  actions={[{ label: "Auto-dismiss after 2s", id: "dismiss" }]}
+/>
+
+Disable swipe-to-dismiss on a per-toast basis:
+
+```tsx
+toast("Sticky toast", { dismissible: false });
+```
+
+## Rich Colors
+
+Enable colored backgrounds for typed toasts:
+
+<CodePreview
+  code={`toast.success("Completed!", { richColors: true });\n\n// Or enable globally\n<Toaster richColors />`}
+  actions={[{ label: "Rich color toast", id: "richColors" }]}
+/>
+
+## ToastClassnames Reference
+
+<Table
+  headers={["Key", "Target"]}
+  rows={[
+    ["`toast`", "Outer toast container"],
+    ["`title`", "Title text"],
+    ["`description`", "Description text"],
+    ["`actionButton`", "Action button"],
+    ["`cancelButton`", "Cancel button"],
+    ["`closeButton`", "Close button"],
+    ["`icon`", "Icon container"],
+    ["`content`", "Content wrapper (title + description)"],
+    ["`loader`", "Loading spinner"],
+    ["`success`", "Success-type toast"],
+    ["`error`", "Error-type toast"],
+    ["`warning`", "Warning-type toast"],
+    ["`info`", "Info-type toast"],
+  ]}
+/>

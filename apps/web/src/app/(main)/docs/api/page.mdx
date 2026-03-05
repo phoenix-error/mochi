@@ -1,0 +1,96 @@
+import { Table } from "@/components/table";
+
+# toast()
+
+The `toast()` function is the primary way to show notifications. It returns a toast ID that can be used to dismiss or update the toast.
+
+```tsx
+import { toast } from "mochi";
+
+const id = toast("Hello world");
+```
+
+## Methods
+
+<Table
+  headers={["Method", "Description"]}
+  rows={[
+    ["`toast(message, options?)`", "Show a default toast"],
+    ["`toast.success(message, options?)`", "Show a success toast with a check icon"],
+    ["`toast.error(message, options?)`", "Show an error toast with an X icon"],
+    ["`toast.warning(message, options?)`", "Show a warning toast"],
+    ["`toast.info(message, options?)`", "Show an info toast"],
+    ["`toast.loading(message, options?)`", "Show a loading toast with a spinner"],
+    ["`toast.promise(promise, options)`", "Track a promise lifecycle"],
+    ["`toast.dismiss(id?)`", "Dismiss a specific toast, or all toasts if no ID"],
+    ["`toast.custom(jsx)`", "Render completely custom JSX"],
+  ]}
+/>
+
+## ExternalToast Options
+
+The second argument to `toast()` accepts these options:
+
+<Table
+  headers={["Option", "Type", "Description"]}
+  rows={[
+    ["`id`", "`string | number`", "Custom toast ID for deduplication or updates"],
+    ["`description`", "`ReactNode`", "Secondary text shown below the title"],
+    ["`duration`", "`number`", "Auto-close delay in ms (default: 4000)"],
+    ["`position`", "`Position`", "Override the Toaster's position for this toast"],
+    ["`icon`", "`ReactNode`", "Custom icon element"],
+    ["`action`", "`Action`", "Action button config (see below)"],
+    ["`cancel`", "`Action`", "Cancel button config"],
+    ["`dismissible`", "`boolean`", "Whether the toast can be swiped away (default: true)"],
+    ["`richColors`", "`boolean`", "Use rich color variants for typed toasts"],
+    ["`className`", "`string`", "Additional CSS class for the toast"],
+    ["`style`", "`CSSProperties`", "Inline styles for the toast"],
+    ["`classNames`", "`ToastClassnames`", "CSS classes for individual toast parts"],
+    ["`onDismiss`", "`(toast) => void`", "Called when the toast is dismissed"],
+    ["`onAutoClose`", "`(toast) => void`", "Called when the toast auto-closes"],
+  ]}
+/>
+
+## Action Interface
+
+```tsx
+interface Action {
+  label: ReactNode;
+  onClick: (event: MouseEvent) => void;
+}
+```
+
+Example:
+
+```tsx
+toast("File deleted", {
+  action: {
+    label: "Undo",
+    onClick: () => console.log("Undo clicked"),
+  },
+});
+```
+
+## Promise Options
+
+```tsx
+toast.promise(myPromise, {
+  loading: "Loading...",
+  success: "Done!",         // or (data) => `Loaded ${data}`
+  error: "Failed to load",  // or (err) => `Error: ${err.message}`
+  finally: () => {},         // runs after resolve or reject
+});
+```
+
+The `success` and `error` callbacks can return a string or an extended result object with any `ExternalToast` options:
+
+```tsx
+toast.promise(myPromise, {
+  loading: "Saving...",
+  success: (data) => ({
+    message: `Saved ${data.name}`,
+    description: "Your changes are live",
+  }),
+  error: "Save failed",
+});
+```

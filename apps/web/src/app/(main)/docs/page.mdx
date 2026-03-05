@@ -1,0 +1,96 @@
+import { CodePreview } from "@/components/code-preview";
+
+# Getting Started
+
+Mochi is a toast notification component for React. Simple API, rich defaults, and beautiful out of the box.
+
+## Installation
+
+```bash
+npm install mochi
+```
+
+## Quick Setup
+
+Add the `<Toaster />` component to your app's root layout:
+
+```tsx
+import { Toaster } from "mochi";
+
+export default function Layout({ children }) {
+  return (
+    <html>
+      <body>
+        {children}
+        <Toaster />
+      </body>
+    </html>
+  );
+}
+```
+
+## Fire a Toast
+
+Import `toast` anywhere and call it:
+
+<CodePreview
+  code={`import { toast } from "mochi";\n\ntoast("Event has been created");`}
+  actions={[{ label: "Default toast", id: "default" }]}
+/>
+
+## Types
+
+Mochi ships with several built-in toast types:
+
+<CodePreview
+  code={`toast.success("Action completed successfully");\ntoast.error("Something went wrong");\ntoast.warning("Careful, this is a warning");\ntoast.info("Here is some useful info");`}
+  actions={[
+    { label: "Success", id: "success" },
+    { label: "Error", id: "error" },
+    { label: "Warning", id: "warning" },
+    { label: "Info", id: "info" },
+  ]}
+/>
+
+## Description
+
+Add a description beneath the title:
+
+<CodePreview
+  code={`toast("Event created", {\n  description: "Monday, January 3rd at 6:00 PM",\n});`}
+  actions={[{ label: "With description", id: "description" }]}
+/>
+
+## Action Toast
+
+Attach an action button to any toast:
+
+<CodePreview
+  code={`toast("File deleted", {\n  action: {\n    label: "Undo",\n    onClick: () => toast.success("Restored!"),\n  },\n});`}
+  actions={[{ label: "Action toast", id: "action" }]}
+/>
+
+## Promise Toast
+
+Automatically track a promise's lifecycle:
+
+<CodePreview
+  code={`toast.promise(fetchData(), {\n  loading: "Fetching data...",\n  success: "Data fetched!",\n  error: "Failed to fetch",\n});`}
+  actions={[{ label: "Promise toast", id: "promise" }]}
+/>
+
+## Positions
+
+Control where toasts appear by setting `position` on the `<Toaster />`:
+
+```tsx
+<Toaster position="top-right" />
+```
+
+Available positions: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center`, `bottom-right`.
+
+You can also override the position per-toast:
+
+```tsx
+toast("Pinned to bottom", { position: "bottom-center" });
+```

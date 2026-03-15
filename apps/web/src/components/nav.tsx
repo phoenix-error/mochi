@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 const NAV_LINKS = [
+  { href: "/playground", label: "Playground", external: false },
+  { href: "/docs", label: "Docs", external: false },
   {
     href: "https://github.com",
     label: "GitHub",
     external: true,
   },
-  { href: "/docs", label: "Docs", external: false },
 ] as const;
 
 export const Nav = () => {

@@ -49,3 +49,50 @@
 .no-transitions * {
   transition: none !important;
 }
+
+/* Playground range slider */
+.playground-range {
+  height: 6px;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  outline: none;
+  background: var(--border);
+  border: none;
+  border-radius: 999px;
+}
+
+.playground-range::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--foreground);
+  border: 3px solid var(--background);
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.playground-range::-webkit-slider-thumb:hover {
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  transform: scale(1.15);
+}
+
+.playground-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  background: var(--foreground);
+  border: 3px solid var(--background);
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+}
+
+.playground-range::-moz-range-track {
+  height: 6px;
+  background: var(--border);
+  border-radius: 999px;
+}

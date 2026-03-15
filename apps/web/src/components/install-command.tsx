@@ -13,7 +13,7 @@ const MANAGERS = [
 ] as const;
 
 export const InstallCommand = () => {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(3);
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -58,12 +58,12 @@ export const InstallCommand = () => {
       {/* Command */}
       <button
         aria-label={copied ? "Copied!" : `Copy ${MANAGERS[active].command}`}
-        className="group flex h-10 cursor-pointer items-center gap-3 rounded-xl bg-accent pr-3 pl-4 font-medium text-sm transition-all active:scale-[0.98]"
+        className="group flex h-10 w-[275px] cursor-pointer items-center gap-3 rounded-xl bg-accent pr-3 pl-4 font-medium text-sm transition-all active:scale-[0.98]"
         onClick={handleCopy}
         type="button"
       >
         <span className="select-none font-mono text-muted-foreground">$</span>
-        <span className="font-mono text-[13px] text-foreground">
+        <span className="w-[225px] font-mono text-[13px] text-foreground">
           <Typewriter backspace="character" speed="fast">
             {MANAGERS[active].command}
           </Typewriter>

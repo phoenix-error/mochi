@@ -1,689 +1,748 @@
 "use client";
 
+import { motion } from "motion/react";
 import React from "react";
 import ReactDOM from "react-dom";
 
-import { CloseIcon, getAsset, Loader } from "./assets";
+import { getAsset, STATE_ICON } from "./assets";
 import { useIsDocumentHidden } from "./hooks";
 import { ToastState, toast } from "./state";
 import "./styles.css";
 import {
   type ExternalToast,
-  type HeightT,
   isAction,
-  type SwipeDirection,
+  type Position,
   type ToasterProps,
-  type ToastProps,
   type ToastT,
   type ToastToDismiss,
+  type ToastTypes,
 } from "./types";
 
-// Visible toasts amount
-const VISIBLE_TOASTS_AMOUNT = 3;
+/* -------------------------------- Constants ------------------------------- */
 
-// Viewport padding
-const VIEWPORT_OFFSET = "24px";
-
-// Mobile viewport padding
-const MOBILE_VIEWPORT_OFFSET = "16px";
-
-// Default lifetime of a toasts (in ms)
+const HEIGHT = 40;
+const WIDTH = 350;
+const DEFAULT_ROUNDNESS = 16;
+const DURATION_MS = 600;
+const PILL_PADDING = 10;
+const BLUR_RATIO = 0.5;
+const MIN_EXPAND_RATIO = 2.25;
+const HEADER_EXIT_MS = DURATION_MS * 0.7;
 const TOAST_LIFETIME = 4000;
+const EXIT_DURATION = 600;
+const SWIPE_DISMISS = 30;
+const SWIPE_MAX = 20;
+const AUTO_EXPAND_DELAY = TOAST_LIFETIME * 0.025;
+const AUTO_COLLAPSE_DELAY = TOAST_LIFETIME - 2000;
+const VISIBLE_TOASTS = 3;
+const STACK_GAP = 18;
+const EXPANDED_GAP = 12;
 
-// Default toast width
-const TOAST_WIDTH = 356;
+const SPRING = {
+  type: "spring" as const,
+  bounce: 0.25,
+  duration: DURATION_MS / 1000,
+};
 
-// Default gap between toasts
-const GAP = 14;
+const THEME_FILLS: Record<string, Record<string, string>> = {
+  black: { light: "#1a1a1a", dark: "#f2f2f2" },
+  white: { light: "#ffffff", dark: "#1a1a1a" },
+  mocha: { light: "#3c2a21", dark: "#d5c4a1" },
+} as const;
 
-// Threshold to dismiss a toast
-const SWIPE_THRESHOLD = 45;
+/* -------------------------------- Helpers --------------------------------- */
 
-// Equal to exit animation duration
-const TIME_BEFORE_UNMOUNT = 200;
-
-function cn(...classes: (string | undefined)[]) {
-  return classes.filter(Boolean).join(" ");
+function pillAlign(pos: Position) {
+  if (pos.includes("right")) {
+    return "right";
+  }
+  if (pos.includes("center")) {
+    return "center";
+  }
+  return "left";
 }
 
-function getDefaultSwipeDirections(position: string): Array<SwipeDirection> {
-  const [y, x] = position.split("-");
-  const directions: Array<SwipeDirection> = [];
-
-  if (y) {
-    directions.push(y as SwipeDirection);
-  }
-
-  if (x) {
-    directions.push(x as SwipeDirection);
-  }
-
-  return directions;
+function expandDir(pos: Position) {
+  return pos.startsWith("top") ? ("bottom" as const) : ("top" as const);
 }
 
-const Toast = (props: ToastProps) => {
-  const {
-    invert: ToasterInvert,
-    toast,
-    unstyled,
-    interacting,
-    setHeights,
-    visibleToasts,
-    heights,
-    index,
-    toasts,
-    expanded,
-    removeToast,
-    defaultRichColors,
-    closeButton: closeButtonFromToaster,
-    style,
-    cancelButtonStyle,
-    actionButtonStyle,
-    className = "",
-    descriptionClassName = "",
-    duration: durationFromToaster,
-    position,
-    gap,
-    expandByDefault,
-    classNames,
-    icons,
-    closeButtonAriaLabel = "Close toast",
-  } = props;
-  const [swipeDirection, setSwipeDirection] = React.useState<"x" | "y" | null>(
-    null
+/* ----------------------------- GooeyDefs ---------------------------------- */
+
+const GooeyDefs = React.memo(function GooeyDefs({
+  filterId,
+  blur,
+}: {
+  filterId: string;
+  blur: number;
+}) {
+  return (
+    <defs>
+      <filter
+        colorInterpolationFilters="sRGB"
+        height="140%"
+        id={filterId}
+        width="140%"
+        x="-20%"
+        y="-20%"
+      >
+        <feGaussianBlur in="SourceGraphic" result="blur" stdDeviation={blur} />
+        <feColorMatrix
+          in="blur"
+          mode="matrix"
+          result="goo"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -10"
+        />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </defs>
   );
-  const [swipeOutDirection, setSwipeOutDirection] = React.useState<
-    "left" | "right" | "up" | "down" | null
-  >(null);
-  const [mounted, setMounted] = React.useState(false);
-  const [removed, setRemoved] = React.useState(false);
-  const [swiping, setSwiping] = React.useState(false);
-  const [swipeOut, setSwipeOut] = React.useState(false);
-  const [isSwiped, setIsSwiped] = React.useState(false);
-  const [offsetBeforeRemove, setOffsetBeforeRemove] = React.useState(0);
-  const [initialHeight, setInitialHeight] = React.useState(0);
-  const remainingTime = React.useRef(
-    toast.duration || durationFromToaster || TOAST_LIFETIME
-  );
-  const dragStartTime = React.useRef<Date | null>(null);
-  const toastRef = React.useRef<HTMLLIElement>(null);
-  const isFront = index === 0;
-  const isVisible = index + 1 <= visibleToasts;
-  const toastType = toast.type;
-  const dismissible = toast.dismissible !== false;
-  const toastClassname = toast.className || "";
-  const toastDescriptionClassname = toast.descriptionClassName || "";
-  // Height index is used to calculate the offset as it gets updated before the toast array, which means we can calculate the new layout faster.
-  const heightIndex = React.useMemo(
-    () => heights.findIndex((height) => height.toastId === toast.id) || 0,
-    [heights, toast.id]
-  );
-  const closeButton = React.useMemo(
-    () => toast.closeButton ?? closeButtonFromToaster,
-    [toast.closeButton, closeButtonFromToaster]
-  );
+});
+
+/* --------------------------------- Toast ---------------------------------- */
+
+interface MochiToastProps {
+  autoCollapseDelayMs?: number;
+  autoExpandDelayMs?: number;
+  canExpand: boolean;
+  duration?: number;
+  expanded: boolean;
+  fill: string;
+  icons?: ToasterProps["icons"];
+  interacting: boolean;
+  onActiveChange?: () => void;
+  position: Position;
+  removeToast: (toast: ToastT) => void;
+  roundness: number;
+  toast: ToastT;
+  unstyled?: boolean;
+}
+
+const MochiToast = React.memo(function MochiToast({
+  toast: t,
+  position,
+  fill,
+  roundness,
+  removeToast,
+  duration: durationFromToaster,
+  expanded: toasterExpanded,
+  interacting,
+  icons,
+  unstyled,
+  canExpand,
+  autoExpandDelayMs,
+  autoCollapseDelayMs,
+  onActiveChange,
+}: MochiToastProps) {
+  const pill = pillAlign(position);
+  const expand = expandDir(position);
+
+  const toastType = t.type as ToastTypes;
+  const isCustom = Boolean(t.jsx || t.unstyled || unstyled);
+  const dismissible = t.dismissible !== false;
+  // Map "default"/"normal" to "success" for visual state (icon + color)
+  const visualState: string =
+    !toastType || toastType === "default" || toastType === "normal"
+      ? "success"
+      : toastType;
+  const isLoading = visualState === "loading";
+
   const duration = React.useMemo(
-    () => toast.duration || durationFromToaster || TOAST_LIFETIME,
-    [toast.duration, durationFromToaster]
+    () => t.duration || durationFromToaster || TOAST_LIFETIME,
+    [t.duration, durationFromToaster]
   );
-  const closeTimerStartTimeRef = React.useRef(0);
-  const offset = React.useRef(0);
-  const lastCloseTimerStartTimeRef = React.useRef(0);
-  const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
-  const [y, x] = position.split("-");
-  const toastsHeightBefore = React.useMemo(() => {
-    return heights.reduce((prev, curr, reducerIndex) => {
-      // Calculate offset up until current toast
-      if (reducerIndex >= heightIndex) {
-        return prev;
+
+  // View state
+  const title = typeof t.title === "function" ? t.title() : t.title;
+  const description =
+    typeof t.description === "function" ? t.description() : t.description;
+  const hasDesc =
+    Boolean(description) || Boolean(t.action && isAction(t.action));
+  const icon =
+    t.icon ?? icons?.[toastType] ?? getAsset(visualState as ToastTypes);
+  const state = visualState;
+
+  // Header layer transitions
+  const headerKey = `${state}-${typeof title === "string" ? title : "node"}`;
+  const [headerLayer, setHeaderLayer] = React.useState<{
+    current: {
+      key: string;
+      state: string;
+      title: React.ReactNode;
+      icon: React.ReactNode;
+    };
+    prev: {
+      key: string;
+      state: string;
+      title: React.ReactNode;
+      icon: React.ReactNode;
+    } | null;
+  }>({
+    current: { key: headerKey, state, title, icon },
+    prev: null,
+  });
+
+  React.useLayoutEffect(() => {
+    setHeaderLayer((prev) => {
+      if (prev.current.key === headerKey) {
+        if (prev.current.title === title && prev.current.icon === icon) {
+          return prev;
+        }
+        return { ...prev, current: { key: headerKey, state, title, icon } };
       }
+      return {
+        prev: prev.current,
+        current: { key: headerKey, state, title, icon },
+      };
+    });
+  }, [headerKey, state, title, icon]);
 
-      return prev + curr.height;
-    }, 0);
-  }, [heights, heightIndex]);
+  const headerExitRef = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (!headerLayer.prev) {
+      return;
+    }
+    if (headerExitRef.current) {
+      clearTimeout(headerExitRef.current);
+    }
+    headerExitRef.current = window.setTimeout(() => {
+      headerExitRef.current = null;
+      setHeaderLayer((s) => ({ ...s, prev: null }));
+    }, HEADER_EXIT_MS);
+    return () => {
+      if (headerExitRef.current) {
+        clearTimeout(headerExitRef.current);
+        headerExitRef.current = null;
+      }
+    };
+  }, [headerLayer.prev]);
+
+  // Expand/collapse
+  const [isExpanded, setIsExpanded] = React.useState(false);
+  const allowExpand = isLoading ? false : canExpand;
+  const open = hasDesc && isExpanded && allowExpand && !isLoading;
+
+  // Auto-expand/collapse (Sileo-style autopilot)
+  const autoExpandRef = React.useRef<number | null>(null);
+  const autoCollapseRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    if (!hasDesc) {
+      return;
+    }
+    if (autoExpandRef.current) {
+      clearTimeout(autoExpandRef.current);
+    }
+    if (autoCollapseRef.current) {
+      clearTimeout(autoCollapseRef.current);
+    }
+    if (!allowExpand) {
+      setIsExpanded(false);
+      return;
+    }
+    if (autoExpandDelayMs == null && autoCollapseDelayMs == null) {
+      return;
+    }
+    const expandDelay = autoExpandDelayMs ?? 0;
+    const collapseDelay = autoCollapseDelayMs ?? 0;
+
+    if (expandDelay > 0) {
+      autoExpandRef.current = window.setTimeout(
+        () => setIsExpanded(true),
+        expandDelay
+      );
+    } else {
+      setIsExpanded(true);
+    }
+
+    if (collapseDelay > 0) {
+      autoCollapseRef.current = window.setTimeout(
+        () => setIsExpanded(false),
+        collapseDelay
+      );
+    }
+
+    return () => {
+      if (autoExpandRef.current) {
+        clearTimeout(autoExpandRef.current);
+      }
+      if (autoCollapseRef.current) {
+        clearTimeout(autoCollapseRef.current);
+      }
+    };
+  }, [hasDesc, allowExpand, autoExpandDelayMs, autoCollapseDelayMs]);
+
+  // Ready state (entry animation)
+  const [ready, setReady] = React.useState(false);
+  React.useEffect(() => {
+    const raf = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Exiting state
+  const [exiting, setExiting] = React.useState(false);
+
+  // Pill width measurement
+  const [pillWidth, setPillWidth] = React.useState(0);
+  const innerRef = React.useRef<HTMLDivElement>(null);
+  const headerRef = React.useRef<HTMLDivElement>(null);
+  const headerPadRef = React.useRef<number | null>(null);
+  const pillRoRef = React.useRef<ResizeObserver | null>(null);
+  const pillRafRef = React.useRef(0);
+  const pillObservedRef = React.useRef<Element | null>(null);
+
+  React.useLayoutEffect(() => {
+    const el = innerRef.current;
+    const header = headerRef.current;
+    if (!(el && header)) {
+      return;
+    }
+    if (headerPadRef.current === null) {
+      const cs = getComputedStyle(header);
+      headerPadRef.current =
+        Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
+    }
+    const px = headerPadRef.current;
+    const measure = () => {
+      const w = el.scrollWidth + px + PILL_PADDING;
+      if (w > PILL_PADDING) {
+        setPillWidth((prev) => (prev === w ? prev : w));
+      }
+    };
+    measure();
+
+    if (!pillRoRef.current) {
+      pillRoRef.current = new ResizeObserver(() => {
+        cancelAnimationFrame(pillRafRef.current);
+        pillRafRef.current = requestAnimationFrame(() => {
+          const inner = innerRef.current;
+          const pad = headerPadRef.current ?? 0;
+          if (!inner) {
+            return;
+          }
+          const w = inner.scrollWidth + pad + PILL_PADDING;
+          if (w > PILL_PADDING) {
+            setPillWidth((prev) => (prev === w ? prev : w));
+          }
+        });
+      });
+    }
+
+    if (pillObservedRef.current !== el) {
+      if (pillObservedRef.current) {
+        pillRoRef.current.unobserve(pillObservedRef.current);
+      }
+      pillRoRef.current.observe(el);
+      pillObservedRef.current = el;
+    }
+  }, [headerLayer.current.key]);
+
+  React.useEffect(() => {
+    return () => {
+      cancelAnimationFrame(pillRafRef.current);
+      pillRoRef.current?.disconnect();
+    };
+  }, []);
+
+  // Content height measurement
+  const [contentHeight, setContentHeight] = React.useState(0);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+
+  React.useLayoutEffect(() => {
+    if (!hasDesc) {
+      setContentHeight(0);
+      return;
+    }
+    const el = contentRef.current;
+    if (!el) {
+      return;
+    }
+    const measure = () => {
+      const h = el.scrollHeight;
+      setContentHeight((prev) => (prev === h ? prev : h));
+    };
+    measure();
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(measure);
+    });
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [hasDesc]);
+
+  // Timer logic
   const isDocumentHidden = useIsDocumentHidden();
-
-  const invert = toast.invert || ToasterInvert;
-  const disabled = toastType === "loading";
-
-  offset.current = React.useMemo(
-    () => heightIndex * gap + toastsHeightBefore,
-    [heightIndex, toastsHeightBefore]
-  );
+  const remainingTime = React.useRef(duration);
+  const closeTimerStartTimeRef = React.useRef(0);
+  const lastCloseTimerStartTimeRef = React.useRef(0);
 
   React.useEffect(() => {
     remainingTime.current = duration;
   }, [duration]);
 
-  React.useEffect(() => {
-    // Trigger enter animation without using CSS animation
-    setMounted(true);
-  }, []);
-
-  React.useEffect(() => {
-    const toastNode = toastRef.current;
-    if (toastNode) {
-      const height = toastNode.getBoundingClientRect().height;
-      // Add toast height to heights array after the toast is mounted
-      setInitialHeight(height);
-      setHeights((h) => [
-        { toastId: toast.id, height, position: toast.position },
-        ...h,
-      ]);
-      return () =>
-        setHeights((h) => h.filter((height) => height.toastId !== toast.id));
-    }
-  }, [setHeights, toast.id]);
-
-  React.useLayoutEffect(() => {
-    // Keep height up to date with the content in case it updates
-    if (!mounted) {
-      return;
-    }
-    const toastNode = toastRef.current;
-    const originalHeight = toastNode.style.height;
-    toastNode.style.height = "auto";
-    const newHeight = toastNode.getBoundingClientRect().height;
-    toastNode.style.height = originalHeight;
-
-    setInitialHeight(newHeight);
-
-    setHeights((heights) => {
-      const alreadyExists = heights.find(
-        (height) => height.toastId === toast.id
-      );
-      if (alreadyExists) {
-        return heights.map((height) =>
-          height.toastId === toast.id
-            ? { ...height, height: newHeight }
-            : height
-        );
-      }
-      return [
-        { toastId: toast.id, height: newHeight, position: toast.position },
-        ...heights,
-      ];
-    });
-  }, [
-    mounted,
-    toast.title,
-    toast.description,
-    setHeights,
-    toast.id,
-    toast.jsx,
-    toast.action,
-    toast.cancel,
-  ]);
-
   const deleteToast = React.useCallback(() => {
-    // Save the offset for the exit swipe animation
-    setRemoved(true);
-    setOffsetBeforeRemove(offset.current);
-    setHeights((h) => h.filter((height) => height.toastId !== toast.id));
-
+    setExiting(true);
     setTimeout(() => {
-      removeToast(toast);
-    }, TIME_BEFORE_UNMOUNT);
-  }, [toast, removeToast, setHeights, offset]);
+      removeToast(t);
+    }, EXIT_DURATION);
+  }, [t, removeToast]);
 
   React.useEffect(() => {
     if (
-      (toast.promise && toastType === "loading") ||
-      toast.duration === Number.POSITIVE_INFINITY ||
-      toast.type === "loading"
+      (t.promise && toastType === "loading") ||
+      t.duration === Number.POSITIVE_INFINITY ||
+      t.type === "loading"
     ) {
       return;
     }
     let timeoutId: NodeJS.Timeout;
 
-    // Pause the timer on each hover
     const pauseTimer = () => {
       if (lastCloseTimerStartTimeRef.current < closeTimerStartTimeRef.current) {
-        // Get the elapsed time since the timer started
-        const elapsedTime =
-          new Date().getTime() - closeTimerStartTimeRef.current;
-
-        remainingTime.current = remainingTime.current - elapsedTime;
+        const elapsedTime = Date.now() - closeTimerStartTimeRef.current;
+        remainingTime.current -= elapsedTime;
       }
-
-      lastCloseTimerStartTimeRef.current = new Date().getTime();
+      lastCloseTimerStartTimeRef.current = Date.now();
     };
 
     const startTimer = () => {
-      // setTimeout(, Infinity) behaves as if the delay is 0.
-      // As a result, the toast would be closed immediately, giving the appearance that it was never rendered.
-      // See: https://github.com/denysdovhan/wtfjs?tab=readme-ov-file#an-infinite-timeout
       if (remainingTime.current === Number.POSITIVE_INFINITY) {
         return;
       }
-
-      closeTimerStartTimeRef.current = new Date().getTime();
-
-      // Let the toast know it has started
+      closeTimerStartTimeRef.current = Date.now();
       timeoutId = setTimeout(() => {
-        toast.onAutoClose?.(toast);
+        t.onAutoClose?.(t);
         deleteToast();
       }, remainingTime.current);
     };
 
-    if (expanded || interacting || isDocumentHidden) {
+    if (toasterExpanded || interacting || isDocumentHidden || open) {
       pauseTimer();
     } else {
       startTimer();
     }
 
     return () => clearTimeout(timeoutId);
-  }, [expanded, interacting, toast, toastType, isDocumentHidden, deleteToast]);
+  }, [
+    toasterExpanded,
+    interacting,
+    t,
+    toastType,
+    isDocumentHidden,
+    deleteToast,
+    open,
+  ]);
 
   React.useEffect(() => {
-    if (toast.delete) {
+    if (t.delete) {
       deleteToast();
-      toast.onDismiss?.(toast);
+      t.onDismiss?.(t);
     }
-  }, [deleteToast, toast.delete]);
+  }, [deleteToast, t.delete]);
 
-  function getLoadingIcon() {
-    if (icons?.loading) {
-      return (
-        <div
-          className={cn(
-            classNames?.loader,
-            toast?.classNames?.loader,
-            "mochi-loader"
-          )}
-          data-visible={toastType === "loading"}
-        >
-          {icons.loading}
-        </div>
-      );
+  // Swipe handling
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const pointerStartRef = React.useRef<number | null>(null);
+
+  const swipeHandlersRef = React.useRef<{
+    onMove: (e: PointerEvent) => void;
+    onUp: (e: PointerEvent) => void;
+  } | null>(null);
+
+  const deleteToastRef = React.useRef(deleteToast);
+  deleteToastRef.current = deleteToast;
+  const onDismissRef = React.useRef(t.onDismiss);
+  onDismissRef.current = t.onDismiss;
+
+  if (!swipeHandlersRef.current) {
+    const handlers = {
+      onMove: (e: PointerEvent) => {
+        const el = buttonRef.current;
+        if (pointerStartRef.current === null || !el) {
+          return;
+        }
+        const dy = e.clientY - pointerStartRef.current;
+        const sign = dy > 0 ? 1 : -1;
+        const clamped = Math.min(Math.abs(dy), SWIPE_MAX) * sign;
+        el.style.transform = `translateY(${clamped}px)`;
+      },
+      onUp: (e: PointerEvent) => {
+        const el = buttonRef.current;
+        if (pointerStartRef.current === null || !el) {
+          return;
+        }
+        const dy = e.clientY - pointerStartRef.current;
+        pointerStartRef.current = null;
+        el.style.transform = "";
+        el.removeEventListener("pointermove", handlers.onMove);
+        el.removeEventListener("pointerup", handlers.onUp);
+        if (Math.abs(dy) > SWIPE_DISMISS) {
+          onDismissRef.current?.(t);
+          deleteToastRef.current();
+        }
+      },
+    };
+    swipeHandlersRef.current = handlers;
+  }
+
+  const handlePointerDown = React.useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (exiting || !dismissible) {
+        return;
+      }
+      if (e.button === 2) {
+        return;
+      }
+      const target = e.target as HTMLElement;
+      if (target.closest("[data-mochi-action-button]")) {
+        return;
+      }
+      pointerStartRef.current = e.clientY;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const el = buttonRef.current;
+      const h = swipeHandlersRef.current;
+      if (el && h) {
+        el.addEventListener("pointermove", h.onMove, { passive: true });
+        el.addEventListener("pointerup", h.onUp, { passive: true });
+      }
+    },
+    [exiting, dismissible]
+  );
+
+  // Derived SVG values
+  const resolvedRoundness = Math.max(0, roundness);
+  const blur = resolvedRoundness * BLUR_RATIO;
+  const filterId = `mochi-gooey-${t.id}`;
+
+  const minExpanded = HEIGHT * MIN_EXPAND_RATIO;
+  const rawExpanded = hasDesc
+    ? Math.max(minExpanded, HEIGHT + contentHeight)
+    : minExpanded;
+
+  const frozenExpandedRef = React.useRef(rawExpanded);
+  if (open) {
+    frozenExpandedRef.current = rawExpanded;
+  }
+
+  const expanded = open ? rawExpanded : frozenExpandedRef.current;
+  const svgHeight = hasDesc ? Math.max(expanded, minExpanded) : HEIGHT;
+  const expandedContent = Math.max(0, expanded - HEIGHT);
+  const resolvedPillWidth = Math.max(pillWidth || HEIGHT, HEIGHT);
+  const pillHeight = HEIGHT + blur * 3;
+
+  let pillX = 0;
+  if (pill === "right") {
+    pillX = WIDTH - resolvedPillWidth;
+  } else if (pill === "center") {
+    pillX = (WIDTH - resolvedPillWidth) / 2;
+  }
+
+  const pillAnimate = React.useMemo(
+    () => ({
+      x: pillX,
+      width: resolvedPillWidth,
+      height: open ? pillHeight : HEIGHT,
+    }),
+    [pillX, resolvedPillWidth, open, pillHeight]
+  );
+
+  const bodyAnimate = React.useMemo(
+    () => ({
+      height: open ? expandedContent : 0,
+      opacity: open ? 1 : 0,
+    }),
+    [open, expandedContent]
+  );
+
+  const bodyTransition = React.useMemo(
+    () => (open ? SPRING : { ...SPRING, bounce: 0 }),
+    [open]
+  );
+
+  const pillTransition = React.useMemo(
+    () => (ready ? SPRING : { duration: 0 }),
+    [ready]
+  );
+
+  const viewBox = `0 0 ${WIDTH} ${svgHeight}`;
+  const canvasStyle = React.useMemo<React.CSSProperties>(
+    () => ({ filter: `url(#${filterId})` }),
+    [filterId]
+  );
+
+  const rootStyle = React.useMemo<
+    React.CSSProperties & Record<string, string>
+  >(() => {
+    let translateY = 0;
+    if (open) {
+      translateY = expand === "bottom" ? 3 : -3;
     }
+    return {
+      "--_h": `${open ? expanded : HEIGHT}px`,
+      "--_pw": `${resolvedPillWidth}px`,
+      "--_px": `${pillX}px`,
+      "--_ht": `translateY(${translateY}px) scale(${open ? 0.9 : 1})`,
+      "--_co": `${open ? 1 : 0}`,
+    };
+  }, [open, expanded, resolvedPillWidth, pillX, expand]);
 
+  const handleEnter = React.useCallback(() => {
+    onActiveChange?.();
+    if (hasDesc && !isLoading && allowExpand) {
+      setIsExpanded(true);
+    }
+  }, [hasDesc, isLoading, allowExpand, onActiveChange]);
+
+  const handleLeave = React.useCallback(() => {
+    setIsExpanded(false);
+  }, []);
+
+  // Custom rendering bypass
+  if (isCustom) {
     return (
-      <Loader
-        className={cn(classNames?.loader, toast?.classNames?.loader)}
-        visible={toastType === "loading"}
-      />
+      <div
+        data-exiting={exiting}
+        data-mochi-toast=""
+        data-position={position}
+        data-ready={ready}
+        data-state={state}
+        data-testid={t.testId}
+      >
+        {t.jsx ?? (typeof t.title === "function" ? t.title() : t.title)}
+      </div>
     );
   }
 
-  const icon = toast.icon || icons?.[toastType] || getAsset(toastType);
+  const resolvedState = headerLayer.current.state;
+  const stateIcon =
+    resolvedState in STATE_ICON
+      ? STATE_ICON[resolvedState as keyof typeof STATE_ICON]
+      : null;
 
   return (
-    <li
-      className={cn(
-        className,
-        toastClassname,
-        classNames?.toast,
-        toast?.classNames?.toast,
-        classNames?.default,
-        classNames?.[toastType],
-        toast?.classNames?.[toastType]
-      )}
-      data-dismissible={dismissible}
-      data-expanded={Boolean(expanded || (expandByDefault && mounted))}
-      data-front={isFront}
-      data-index={index}
-      data-invert={invert}
+    <button
+      className={t.className}
+      data-edge={expand}
+      data-exiting={exiting}
+      data-expanded={open}
       data-mochi-toast=""
-      data-mounted={mounted}
-      data-promise={Boolean(toast.promise)}
-      data-removed={removed}
-      data-rich-colors={toast.richColors ?? defaultRichColors}
-      data-styled={!(toast.jsx || toast.unstyled || unstyled)}
-      data-swipe-direction={swipeOutDirection}
-      data-swipe-out={swipeOut}
-      data-swiped={isSwiped}
-      data-swiping={swiping}
-      data-testid={toast.testId}
-      data-type={toastType}
-      data-visible={isVisible}
-      data-x-position={x}
-      data-y-position={y}
-      onDragEnd={() => {
-        setSwiping(false);
-        setSwipeDirection(null);
-        pointerStartRef.current = null;
-      }}
-      onPointerDown={(event) => {
-        if (event.button === 2) {
-          return; // Return early on right click
-        }
-        if (disabled || !dismissible) {
-          return;
-        }
-        dragStartTime.current = new Date();
-        setOffsetBeforeRemove(offset.current);
-        // Ensure we maintain correct pointer capture even when going outside of the toast (e.g. when swiping)
-        (event.target as HTMLElement).setPointerCapture(event.pointerId);
-        if ((event.target as HTMLElement).tagName === "BUTTON") {
-          return;
-        }
-        setSwiping(true);
-        pointerStartRef.current = { x: event.clientX, y: event.clientY };
-      }}
-      onPointerMove={(event) => {
-        if (!(pointerStartRef.current && dismissible)) {
-          return;
-        }
-
-        const isHighlighted = window.getSelection()?.toString().length > 0;
-        if (isHighlighted) {
-          return;
-        }
-
-        const yDelta = event.clientY - pointerStartRef.current.y;
-        const xDelta = event.clientX - pointerStartRef.current.x;
-
-        const swipeDirections =
-          props.swipeDirections ?? getDefaultSwipeDirections(position);
-
-        // Determine swipe direction if not already locked
-        if (!swipeDirection && (Math.abs(xDelta) > 1 || Math.abs(yDelta) > 1)) {
-          setSwipeDirection(Math.abs(xDelta) > Math.abs(yDelta) ? "x" : "y");
-        }
-
-        const swipeAmount = { x: 0, y: 0 };
-
-        const getDampening = (delta: number) => {
-          const factor = Math.abs(delta) / 20;
-
-          return 1 / (1.5 + factor);
-        };
-
-        // Only apply swipe in the locked direction
-        if (swipeDirection === "y") {
-          // Handle vertical swipes
-          if (
-            swipeDirections.includes("top") ||
-            swipeDirections.includes("bottom")
-          ) {
-            if (
-              (swipeDirections.includes("top") && yDelta < 0) ||
-              (swipeDirections.includes("bottom") && yDelta > 0)
-            ) {
-              swipeAmount.y = yDelta;
-            } else {
-              // Smoothly transition to dampened movement
-              const dampenedDelta = yDelta * getDampening(yDelta);
-              // Ensure we don't jump when transitioning to dampened movement
-              swipeAmount.y =
-                Math.abs(dampenedDelta) < Math.abs(yDelta)
-                  ? dampenedDelta
-                  : yDelta;
-            }
-          }
-        } else if (swipeDirection === "x") {
-          // Handle horizontal swipes
-          if (
-            swipeDirections.includes("left") ||
-            swipeDirections.includes("right")
-          ) {
-            if (
-              (swipeDirections.includes("left") && xDelta < 0) ||
-              (swipeDirections.includes("right") && xDelta > 0)
-            ) {
-              swipeAmount.x = xDelta;
-            } else {
-              // Smoothly transition to dampened movement
-              const dampenedDelta = xDelta * getDampening(xDelta);
-              // Ensure we don't jump when transitioning to dampened movement
-              swipeAmount.x =
-                Math.abs(dampenedDelta) < Math.abs(xDelta)
-                  ? dampenedDelta
-                  : xDelta;
-            }
-          }
-        }
-
-        if (Math.abs(swipeAmount.x) > 0 || Math.abs(swipeAmount.y) > 0) {
-          setIsSwiped(true);
-        }
-
-        // Apply transform using both x and y values
-        toastRef.current?.style.setProperty(
-          "--swipe-amount-x",
-          `${swipeAmount.x}px`
-        );
-        toastRef.current?.style.setProperty(
-          "--swipe-amount-y",
-          `${swipeAmount.y}px`
-        );
-      }}
-      onPointerUp={() => {
-        if (swipeOut || !dismissible) {
-          return;
-        }
-
-        pointerStartRef.current = null;
-        const swipeAmountX = Number(
-          toastRef.current?.style
-            .getPropertyValue("--swipe-amount-x")
-            .replace("px", "") || 0
-        );
-        const swipeAmountY = Number(
-          toastRef.current?.style
-            .getPropertyValue("--swipe-amount-y")
-            .replace("px", "") || 0
-        );
-        const timeTaken =
-          new Date().getTime() - dragStartTime.current?.getTime();
-
-        const swipeAmount =
-          swipeDirection === "x" ? swipeAmountX : swipeAmountY;
-        const velocity = Math.abs(swipeAmount) / timeTaken;
-
-        if (Math.abs(swipeAmount) >= SWIPE_THRESHOLD || velocity > 0.11) {
-          setOffsetBeforeRemove(offset.current);
-
-          toast.onDismiss?.(toast);
-
-          if (swipeDirection === "x") {
-            setSwipeOutDirection(swipeAmountX > 0 ? "right" : "left");
-          } else {
-            setSwipeOutDirection(swipeAmountY > 0 ? "down" : "up");
-          }
-
-          deleteToast();
-          setSwipeOut(true);
-
-          return;
-        }
-        toastRef.current?.style.setProperty("--swipe-amount-x", "0px");
-        toastRef.current?.style.setProperty("--swipe-amount-y", "0px");
-        setIsSwiped(false);
-        setSwiping(false);
-        setSwipeDirection(null);
-      }}
-      ref={toastRef}
-      style={
-        {
-          "--index": index,
-          "--toasts-before": index,
-          "--z-index": toasts.length - index,
-          "--offset": `${removed ? offsetBeforeRemove : offset.current}px`,
-          "--initial-height": expandByDefault ? "auto" : `${initialHeight}px`,
-          ...style,
-          ...toast.style,
-        } as React.CSSProperties
-      }
-      tabIndex={0}
+      data-position={pill}
+      data-ready={ready}
+      data-state={state}
+      data-testid={t.testId}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+      onPointerDown={handlePointerDown}
+      ref={buttonRef}
+      style={rootStyle}
+      type="button"
     >
-      {closeButton && !toast.jsx && toastType !== "loading" ? (
-        <button
-          aria-label={closeButtonAriaLabel}
-          className={cn(
-            classNames?.closeButton,
-            toast?.classNames?.closeButton
-          )}
-          data-close-button
-          data-disabled={disabled}
-          onClick={
-            disabled || !dismissible
-              ? () => {}
-              : () => {
-                  deleteToast();
-                  toast.onDismiss?.(toast);
-                }
-          }
+      <div data-edge={expand} data-mochi-canvas="" style={canvasStyle}>
+        <svg
+          data-mochi-svg=""
+          height={svgHeight}
+          viewBox={viewBox}
+          width={WIDTH}
         >
-          {icons?.close ?? CloseIcon}
-        </button>
-      ) : null}
-      {/* TODO: This can be cleaner */}
-      {(toastType || toast.icon || toast.promise) &&
-      toast.icon !== null &&
-      (icons?.[toastType] !== null || toast.icon) ? (
-        <div
-          className={cn(classNames?.icon, toast?.classNames?.icon)}
-          data-icon=""
-        >
-          {toast.promise || (toast.type === "loading" && !toast.icon)
-            ? toast.icon || getLoadingIcon()
-            : null}
-          {toast.type !== "loading" ? icon : null}
-        </div>
-      ) : null}
-
-      <div
-        className={cn(classNames?.content, toast?.classNames?.content)}
-        data-content=""
-      >
-        <div
-          className={cn(classNames?.title, toast?.classNames?.title)}
-          data-title=""
-        >
-          {toast.jsx
-            ? toast.jsx
-            : typeof toast.title === "function"
-              ? toast.title()
-              : toast.title}
-        </div>
-        {toast.description ? (
-          <div
-            className={cn(
-              descriptionClassName,
-              toastDescriptionClassname,
-              classNames?.description,
-              toast?.classNames?.description
-            )}
-            data-description=""
-          >
-            {typeof toast.description === "function"
-              ? toast.description()
-              : toast.description}
-          </div>
-        ) : null}
+          <title>Notification</title>
+          <GooeyDefs blur={blur} filterId={filterId} />
+          <motion.rect
+            animate={pillAnimate}
+            data-mochi-pill=""
+            fill={fill}
+            initial={false}
+            rx={resolvedRoundness}
+            ry={resolvedRoundness}
+            transition={pillTransition}
+          />
+          <motion.rect
+            animate={bodyAnimate}
+            data-mochi-body=""
+            fill={fill}
+            initial={false}
+            rx={resolvedRoundness}
+            ry={resolvedRoundness}
+            transition={bodyTransition}
+            width={WIDTH}
+            y={HEIGHT}
+          />
+        </svg>
       </div>
-      {React.isValidElement(toast.cancel) ? (
-        toast.cancel
-      ) : toast.cancel && isAction(toast.cancel) ? (
-        <button
-          className={cn(
-            classNames?.cancelButton,
-            toast?.classNames?.cancelButton
+
+      <div data-edge={expand} data-mochi-header="" ref={headerRef}>
+        <div data-mochi-header-stack="">
+          <div
+            data-layer="current"
+            data-mochi-header-inner=""
+            key={headerLayer.current.key}
+            ref={innerRef}
+          >
+            <div data-mochi-badge="" data-state={headerLayer.current.state}>
+              {headerLayer.current.icon ?? stateIcon}
+            </div>
+            <span data-mochi-title="" data-state={headerLayer.current.state}>
+              {headerLayer.current.title}
+            </span>
+          </div>
+          {headerLayer.prev && (
+            <div
+              data-exiting="true"
+              data-layer="prev"
+              data-mochi-header-inner=""
+              key={headerLayer.prev.key}
+            >
+              <div data-mochi-badge="" data-state={headerLayer.prev.state}>
+                {headerLayer.prev.icon ??
+                  (headerLayer.prev.state in STATE_ICON
+                    ? STATE_ICON[
+                        headerLayer.prev.state as keyof typeof STATE_ICON
+                      ]
+                    : null)}
+              </div>
+              <span data-mochi-title="" data-state={headerLayer.prev.state}>
+                {headerLayer.prev.title}
+              </span>
+            </div>
           )}
-          data-button
-          data-cancel
-          onClick={(event) => {
-            // We need to check twice because typescript
-            if (!isAction(toast.cancel)) {
-              return;
-            }
-            if (!dismissible) {
-              return;
-            }
-            toast.cancel.onClick?.(event);
-            deleteToast();
-          }}
-          style={toast.cancelButtonStyle || cancelButtonStyle}
-        >
-          {toast.cancel.label}
-        </button>
-      ) : null}
-      {React.isValidElement(toast.action) ? (
-        toast.action
-      ) : toast.action && isAction(toast.action) ? (
-        <button
-          className={cn(
-            classNames?.actionButton,
-            toast?.classNames?.actionButton
-          )}
-          data-action
-          data-button
-          onClick={(event) => {
-            // We need to check twice because typescript
-            if (!isAction(toast.action)) {
-              return;
-            }
-            toast.action.onClick?.(event);
-            if (event.defaultPrevented) {
-              return;
-            }
-            deleteToast();
-          }}
-          style={toast.actionButtonStyle || actionButtonStyle}
-        >
-          {toast.action.label}
-        </button>
-      ) : null}
-    </li>
+        </div>
+      </div>
+
+      {hasDesc && (
+        <div data-edge={expand} data-mochi-content="" data-visible={open}>
+          <div data-mochi-description="" ref={contentRef}>
+            {description}
+            {t.action && isAction(t.action) && (
+              <a
+                data-mochi-action-button=""
+                data-state={state}
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (isAction(t.action)) {
+                    t.action.onClick(
+                      e as unknown as React.MouseEvent<HTMLButtonElement>
+                    );
+                    if (!e.defaultPrevented) {
+                      deleteToast();
+                    }
+                  }
+                }}
+              >
+                {isAction(t.action) ? t.action.label : null}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+    </button>
   );
-};
+});
 
-function getDocumentDirection(): ToasterProps["dir"] {
-  if (typeof window === "undefined") {
-    return "ltr";
-  }
-  if (typeof document === "undefined") {
-    return "ltr"; // For Fresh purpose
-  }
-
-  const dirAttribute = document.documentElement.getAttribute("dir");
-
-  if (dirAttribute === "auto" || !dirAttribute) {
-    return window.getComputedStyle(document.documentElement)
-      .direction as ToasterProps["dir"];
-  }
-
-  return dirAttribute as ToasterProps["dir"];
-}
-
-function assignOffset(
-  defaultOffset: ToasterProps["offset"],
-  mobileOffset: ToasterProps["mobileOffset"]
-) {
-  const styles = {} as React.CSSProperties;
-
-  [defaultOffset, mobileOffset].forEach((offset, index) => {
-    const isMobile = index === 1;
-    const prefix = isMobile ? "--mobile-offset" : "--offset";
-    const defaultValue = isMobile ? MOBILE_VIEWPORT_OFFSET : VIEWPORT_OFFSET;
-
-    function assignAll(offset: string | number) {
-      ["top", "right", "bottom", "left"].forEach((key) => {
-        styles[`${prefix}-${key}`] =
-          typeof offset === "number" ? `${offset}px` : offset;
-      });
-    }
-
-    if (typeof offset === "number" || typeof offset === "string") {
-      assignAll(offset);
-    } else if (typeof offset === "object") {
-      ["top", "right", "bottom", "left"].forEach((key) => {
-        if (offset[key] === undefined) {
-          styles[`${prefix}-${key}`] = defaultValue;
-        } else {
-          styles[`${prefix}-${key}`] =
-            typeof offset[key] === "number" ? `${offset[key]}px` : offset[key];
-        }
-      });
-    } else {
-      assignAll(defaultValue);
-    }
-  });
-
-  return styles;
-}
+/* -------------------------------- useMochi -------------------------------- */
 
 function useMochi() {
   const [activeToasts, setActiveToasts] = React.useState<ToastT[]>([]);
@@ -701,7 +760,6 @@ function useMochi() {
         return;
       }
 
-      // Prevent batching, temp solution.
       setTimeout(() => {
         ReactDOM.flushSync(() => {
           setActiveToasts((toasts) => {
@@ -709,7 +767,6 @@ function useMochi() {
               (t) => t.id === toast.id
             );
 
-            // Update the toast if it already exists
             if (indexOfExistingToast !== -1) {
               return [
                 ...toasts.slice(0, indexOfExistingToast),
@@ -730,76 +787,122 @@ function useMochi() {
   };
 }
 
+/* ------------------------------- useResolvedTheme ------------------------- */
+
+function useResolvedTheme(
+  theme: "light" | "dark" | "system" | undefined
+): "light" | "dark" {
+  const [resolved, setResolved] = React.useState<"light" | "dark">(() => {
+    if (theme === "light" || theme === "dark") {
+      return theme;
+    }
+    if (typeof window === "undefined") {
+      return "light";
+    }
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  });
+
+  React.useEffect(() => {
+    if (theme === "light" || theme === "dark") {
+      setResolved(theme);
+      return;
+    }
+    if (typeof window === "undefined") {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = (e: MediaQueryListEvent) =>
+      setResolved(e.matches ? "dark" : "light");
+    setResolved(mq.matches ? "dark" : "light");
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, [theme]);
+
+  return resolved;
+}
+
+/* --------------------------------- Toaster -------------------------------- */
+
 const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
   function Toaster(props, ref) {
     const {
       id,
-      invert,
       position = "bottom-right",
       hotkey = ["altKey", "KeyT"],
-      expand,
-      closeButton,
       className,
       offset,
-      mobileOffset,
       theme = "light",
-      richColors,
+      color = "white",
       duration,
       style,
-      visibleToasts = VISIBLE_TOASTS_AMOUNT,
       toastOptions,
-      dir = getDocumentDirection(),
-      gap = GAP,
       icons,
+      fill: fillProp,
+      roundness = DEFAULT_ROUNDNESS,
       customAriaLabel,
       containerAriaLabel = "Notifications",
     } = props;
+
     const [toasts, setToasts] = React.useState<ToastT[]>([]);
+    const resolvedTheme = useResolvedTheme(theme);
+    const resolvedFill =
+      fillProp ??
+      THEME_FILLS[color]?.[resolvedTheme] ??
+      THEME_FILLS.white[resolvedTheme];
+
     const filteredToasts = React.useMemo(() => {
       if (id) {
         return toasts.filter((toast) => toast.toasterId === id);
       }
       return toasts.filter((toast) => !toast.toasterId);
     }, [toasts, id]);
+
     const possiblePositions = React.useMemo(() => {
       return Array.from(
         new Set(
           [position].concat(
             filteredToasts
-              .filter((toast) => toast.position)
+              .filter((toast): toast is ToastT & { position: Position } =>
+                Boolean(toast.position)
+              )
               .map((toast) => toast.position)
           )
         )
       );
     }, [filteredToasts, position]);
-    const [heights, setHeights] = React.useState<HeightT[]>([]);
+
     const [expanded, setExpanded] = React.useState(false);
     const [interacting, setInteracting] = React.useState(false);
-    const [actualTheme, setActualTheme] = React.useState(
-      theme !== "system"
-        ? theme
-        : typeof window !== "undefined"
-          ? window.matchMedia &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light"
-          : "light"
+    const [activeId, setActiveId] = React.useState<string | number | undefined>(
+      undefined
     );
 
-    const listRef = React.useRef<HTMLOListElement>(null);
+    // Track the latest (most recently added) non-exiting toast
+    const latestId = React.useMemo(() => {
+      for (let i = filteredToasts.length - 1; i >= 0; i--) {
+        if (!filteredToasts[i].delete) {
+          return filteredToasts[i].id;
+        }
+      }
+      return undefined;
+    }, [filteredToasts]);
+
+    React.useEffect(() => {
+      setActiveId(latestId);
+    }, [latestId]);
+
     const hotkeyLabel = hotkey
       .join("+")
       .replace(/Key/g, "")
       .replace(/Digit/g, "");
-    const lastFocusedElementRef = React.useRef<HTMLElement>(null);
-    const isFocusWithinRef = React.useRef(false);
 
     const removeToast = React.useCallback((toastToRemove: ToastT) => {
       setToasts((toasts) => {
         if (!toasts.find((toast) => toast.id === toastToRemove.id)?.delete) {
           ToastState.dismiss(toastToRemove.id);
         }
-
         return toasts.filter(({ id }) => id !== toastToRemove.id);
       });
     }, []);
@@ -807,7 +910,6 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
     React.useEffect(() => {
       return ToastState.subscribe((toast) => {
         if ((toast as ToastToDismiss).dismiss) {
-          // Prevent batching of other state updates
           requestAnimationFrame(() => {
             setToasts((toasts) =>
               toasts.map((t) =>
@@ -818,7 +920,6 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
           return;
         }
 
-        // Prevent batching, temp solution.
         setTimeout(() => {
           ReactDOM.flushSync(() => {
             setToasts((toasts) => {
@@ -826,7 +927,6 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
                 (t) => t.id === toast.id
               );
 
-              // Update the toast if it already exists
               if (indexOfExistingToast !== -1) {
                 return [
                   ...toasts.slice(0, indexOfExistingToast),
@@ -835,7 +935,7 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
                 ];
               }
 
-              return [toast, ...toasts];
+              return [...toasts, toast];
             });
           });
         });
@@ -843,57 +943,6 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
     }, [toasts]);
 
     React.useEffect(() => {
-      if (theme !== "system") {
-        setActualTheme(theme);
-        return;
-      }
-
-      if (theme === "system") {
-        // check if current preference is dark
-        if (
-          window.matchMedia &&
-          window.matchMedia("(prefers-color-scheme: dark)").matches
-        ) {
-          // it's currently dark
-          setActualTheme("dark");
-        } else {
-          // it's not dark
-          setActualTheme("light");
-        }
-      }
-
-      if (typeof window === "undefined") {
-        return;
-      }
-      const darkMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-      try {
-        // Chrome & Firefox
-        darkMediaQuery.addEventListener("change", ({ matches }) => {
-          if (matches) {
-            setActualTheme("dark");
-          } else {
-            setActualTheme("light");
-          }
-        });
-      } catch (error) {
-        // Safari < 14
-        darkMediaQuery.addListener(({ matches }) => {
-          try {
-            if (matches) {
-              setActualTheme("dark");
-            } else {
-              setActualTheme("light");
-            }
-          } catch (e) {
-            console.error(e);
-          }
-        });
-      }
-    }, [theme]);
-
-    React.useEffect(() => {
-      // Ensure expanded is always false when no toasts are present / only one left
       if (toasts.length <= 1) {
         setExpanded(false);
       }
@@ -903,169 +952,190 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
       const handleKeyDown = (event: KeyboardEvent) => {
         const isHotkeyPressed =
           hotkey.length > 0 &&
-          hotkey.every((key) => (event as any)[key] || event.code === key);
+          hotkey.every(
+            (key) =>
+              (event as unknown as Record<string, boolean>)[key] ||
+              event.code === key
+          );
 
         if (isHotkeyPressed) {
           setExpanded(true);
-          listRef.current?.focus();
         }
 
-        if (
-          event.code === "Escape" &&
-          (document.activeElement === listRef.current ||
-            listRef.current?.contains(document.activeElement))
-        ) {
+        if (event.code === "Escape") {
           setExpanded(false);
         }
       };
       document.addEventListener("keydown", handleKeyDown);
-
       return () => document.removeEventListener("keydown", handleKeyDown);
     }, [hotkey]);
 
-    React.useEffect(() => {
-      if (listRef.current) {
-        return () => {
-          if (lastFocusedElementRef.current) {
-            lastFocusedElementRef.current.focus({ preventScroll: true });
-            lastFocusedElementRef.current = null;
-            isFocusWithinRef.current = false;
-          }
-        };
+    // Compute offset styles for viewport
+    const viewportStyle = React.useMemo(() => {
+      if (offset === undefined) {
+        return style;
       }
-    }, [listRef.current]);
+      const s: Record<string, string> = {};
+      const px = (v: string | number) => (typeof v === "number" ? `${v}px` : v);
+
+      if (typeof offset === "number" || typeof offset === "string") {
+        const val = px(offset);
+        s.top = val;
+        s.right = val;
+        s.bottom = val;
+        s.left = val;
+      } else if (typeof offset === "object") {
+        if (offset.top !== undefined) {
+          s.top = px(offset.top);
+        }
+        if (offset.right !== undefined) {
+          s.right = px(offset.right);
+        }
+        if (offset.bottom !== undefined) {
+          s.bottom = px(offset.bottom);
+        }
+        if (offset.left !== undefined) {
+          s.left = px(offset.left);
+        }
+      }
+
+      return { ...s, ...style } as React.CSSProperties;
+    }, [offset, style]);
 
     return (
-      // Remove item from normal navigation flow, only available via hotkey
       <section
         aria-atomic="false"
         aria-label={customAriaLabel ?? `${containerAriaLabel} ${hotkeyLabel}`}
         aria-live="polite"
         aria-relevant="additions text"
-        data-react-aria-top-layer
         ref={ref}
         suppressHydrationWarning
         tabIndex={-1}
       >
-        {possiblePositions.map((position, index) => {
-          const [y, x] = position.split("-");
-
+        {possiblePositions.map((pos) => {
           if (!filteredToasts.length) {
             return null;
           }
 
+          const toastsForPosition = filteredToasts.filter(
+            (t) => (!t.position && pos === position) || t.position === pos
+          );
+
+          if (!toastsForPosition.length) {
+            return null;
+          }
+
+          const count = toastsForPosition.length;
+          const liftDir = pos.startsWith("top") ? 1 : -1;
+          const viewportHeight = expanded
+            ? count * HEIGHT + (count - 1) * EXPANDED_GAP
+            : HEIGHT + Math.min(count - 1, VISIBLE_TOASTS - 1) * STACK_GAP;
+
           return (
-            <ol
+            <section
               className={className}
-              data-mochi-theme={actualTheme}
-              data-mochi-toaster
-              data-x-position={x}
-              data-y-position={y}
-              dir={dir === "auto" ? getDocumentDirection() : dir}
-              key={position}
-              onBlur={(event) => {
-                if (
-                  isFocusWithinRef.current &&
-                  !event.currentTarget.contains(event.relatedTarget)
-                ) {
-                  isFocusWithinRef.current = false;
-                  if (lastFocusedElementRef.current) {
-                    lastFocusedElementRef.current.focus({
-                      preventScroll: true,
-                    });
-                    lastFocusedElementRef.current = null;
-                  }
-                }
+              data-color={color}
+              data-expanded={expanded || undefined}
+              data-mochi-viewport=""
+              data-position={pos}
+              data-theme={resolvedTheme}
+              key={pos}
+              onMouseEnter={() => {
+                setExpanded(true);
               }}
-              onDragEnd={() => setExpanded(false)}
-              onFocus={(event) => {
-                const isNotDismissible =
-                  event.target instanceof HTMLElement &&
-                  event.target.dataset.dismissible === "false";
-
-                if (isNotDismissible) {
-                  return;
-                }
-
-                if (!isFocusWithinRef.current) {
-                  isFocusWithinRef.current = true;
-                  lastFocusedElementRef.current =
-                    event.relatedTarget as HTMLElement;
-                }
-              }}
-              onMouseEnter={() => setExpanded(true)}
               onMouseLeave={() => {
-                // Avoid setting expanded to false when interacting with a toast, e.g. swiping
                 if (!interacting) {
                   setExpanded(false);
+                  setActiveId(latestId);
                 }
               }}
-              onMouseMove={() => setExpanded(true)}
-              onPointerDown={(event) => {
-                const isNotDismissible =
-                  event.target instanceof HTMLElement &&
-                  event.target.dataset.dismissible === "false";
-
-                if (isNotDismissible) {
-                  return;
-                }
-                setInteracting(true);
-              }}
+              onPointerDown={() => setInteracting(true)}
               onPointerUp={() => setInteracting(false)}
-              ref={listRef}
-              style={
-                {
-                  "--front-toast-height": `${heights[0]?.height || 0}px`,
-                  "--width": `${TOAST_WIDTH}px`,
-                  "--gap": `${gap}px`,
-                  ...style,
-                  ...assignOffset(offset, mobileOffset),
-                } as React.CSSProperties
-              }
-              tabIndex={-1}
+              style={{
+                ...viewportStyle,
+                height: viewportHeight,
+                width: WIDTH,
+                pointerEvents: "auto" as const,
+              }}
             >
-              {filteredToasts
-                .filter(
-                  (toast) =>
-                    (!toast.position && index === 0) ||
-                    toast.position === position
-                )
-                .map((toast, index) => (
-                  <Toast
-                    actionButtonStyle={toastOptions?.actionButtonStyle}
-                    cancelButtonStyle={toastOptions?.cancelButtonStyle}
-                    className={toastOptions?.className}
-                    classNames={toastOptions?.classNames}
-                    closeButton={toastOptions?.closeButton ?? closeButton}
-                    closeButtonAriaLabel={toastOptions?.closeButtonAriaLabel}
-                    defaultRichColors={richColors}
-                    descriptionClassName={toastOptions?.descriptionClassName}
-                    duration={toastOptions?.duration ?? duration}
-                    expandByDefault={expand}
-                    expanded={expanded}
-                    gap={gap}
-                    heights={heights.filter(
-                      (h) => h.position == toast.position
-                    )}
-                    icons={icons}
-                    index={index}
-                    interacting={interacting}
-                    invert={invert}
-                    key={toast.id}
-                    position={position}
-                    removeToast={removeToast}
-                    setHeights={setHeights}
-                    style={toastOptions?.style}
-                    swipeDirections={props.swipeDirections}
-                    toast={toast}
-                    toasts={filteredToasts.filter(
-                      (t) => t.position == toast.position
-                    )}
-                    unstyled={toastOptions?.unstyled}
-                    visibleToasts={visibleToasts}
-                  />
-                ))}
-            </ol>
+              {toastsForPosition.map((t, i) => {
+                const indexFromFront = count - 1 - i;
+                const isFront = indexFromFront === 0;
+                const isVisible = !t.delete && indexFromFront < VISIBLE_TOASTS;
+                const zIndex = count - indexFromFront;
+
+                const expandedOffset = indexFromFront * (HEIGHT + EXPANDED_GAP);
+
+                const stackTransform = expanded
+                  ? `translateY(${liftDir * expandedOffset}px)`
+                  : isFront
+                    ? "none"
+                    : `translateY(${liftDir * indexFromFront * STACK_GAP}px) scale(${1 - indexFromFront * 0.05})`;
+
+                const toastDuration =
+                  t.duration ||
+                  toastOptions?.duration ||
+                  duration ||
+                  TOAST_LIFETIME;
+                const isLoadingType = t.type === "loading";
+                const expandDelay = isLoadingType
+                  ? undefined
+                  : AUTO_EXPAND_DELAY;
+                const collapseDelay = isLoadingType
+                  ? undefined
+                  : Math.max(0, toastDuration - 2000);
+
+                const canExpandToast =
+                  count <= 1 ||
+                  (expanded && (activeId === undefined || activeId === t.id)) ||
+                  (!expanded && isFront);
+
+                return (
+                  <div
+                    key={t.id}
+                    style={{
+                      position: "absolute" as const,
+                      top: pos.startsWith("top") ? 0 : undefined,
+                      bottom: pos.startsWith("bottom") ? 0 : undefined,
+                      right: pos.endsWith("right") ? 0 : undefined,
+                      left: pos.endsWith("left") ? 0 : undefined,
+                      zIndex,
+                      transform: stackTransform,
+                      transformOrigin: pos.startsWith("top")
+                        ? "center top"
+                        : "center bottom",
+                      transition:
+                        "transform 400ms cubic-bezier(0.21, 1.02, 0.73, 1), opacity 300ms ease",
+                      opacity: isVisible ? 1 : 0,
+                      pointerEvents: isVisible
+                        ? ("auto" as const)
+                        : ("none" as const),
+                    }}
+                  >
+                    <MochiToast
+                      autoCollapseDelayMs={
+                        canExpandToast ? collapseDelay : undefined
+                      }
+                      autoExpandDelayMs={
+                        canExpandToast ? expandDelay : undefined
+                      }
+                      canExpand={canExpandToast}
+                      duration={toastOptions?.duration ?? duration}
+                      expanded={expanded}
+                      fill={resolvedFill}
+                      icons={icons}
+                      interacting={interacting}
+                      onActiveChange={() => setActiveId(t.id)}
+                      position={pos}
+                      removeToast={removeToast}
+                      roundness={roundness}
+                      toast={t}
+                      unstyled={toastOptions?.unstyled}
+                    />
+                  </div>
+                );
+              })}
+            </section>
           );
         })}
       </section>
@@ -1081,4 +1151,9 @@ export {
   type ToasterProps,
   useMochi,
 };
-export type { Action, ToastClassnames, ToastToDismiss } from "./types";
+export type {
+  Action,
+  ToastClassnames,
+  ToastColor,
+  ToastToDismiss,
+} from "./types";

@@ -141,14 +141,18 @@ type Offset =
   | string
   | number;
 
+export type ToastColor = "black" | "white" | "mocha";
+
 export interface ToasterProps {
   className?: string;
   closeButton?: boolean;
+  color?: ToastColor;
   containerAriaLabel?: string;
   customAriaLabel?: string;
   dir?: "rtl" | "ltr" | "auto";
   duration?: number;
   expand?: boolean;
+  fill?: string;
   gap?: number;
   hotkey?: string[];
   icons?: ToastIcons;
@@ -158,6 +162,7 @@ export interface ToasterProps {
   offset?: Offset;
   position?: Position;
   richColors?: boolean;
+  roundness?: number;
   style?: React.CSSProperties;
   swipeDirections?: SwipeDirection[];
   theme?: "light" | "dark" | "system";

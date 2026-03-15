@@ -2,7 +2,7 @@ import React from "react";
 
 export const useIsDocumentHidden = () => {
   const [isDocumentHidden, setIsDocumentHidden] = React.useState(
-    document.hidden
+    document.hidden ?? false
   );
 
   React.useEffect(() => {

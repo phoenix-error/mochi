@@ -1,49 +1,63 @@
-html[dir="ltr"],
-[data-mochi-toaster][dir="ltr"] {
-  --toast-icon-margin-start: -3px;
-  --toast-icon-margin-end: 4px;
-  --toast-svg-margin-start: -1px;
-  --toast-svg-margin-end: 0px;
-  --toast-button-margin-start: auto;
-  --toast-button-margin-end: 0;
-  --toast-close-button-start: 0;
-  --toast-close-button-end: unset;
-  --toast-close-button-transform: translate(-35%, -35%);
+/* -------------------------------- Variables ------------------------------- */
+
+:root {
+  --mochi-spring-easing: linear(
+    0,
+    0.002 0.6%,
+    0.007 1.2%,
+    0.015 1.8%,
+    0.026 2.4%,
+    0.041 3.1%,
+    0.06 3.8%,
+    0.108 5.3%,
+    0.157 6.6%,
+    0.214 8%,
+    0.467 13.7%,
+    0.577 16.3%,
+    0.631 17.7%,
+    0.682 19.1%,
+    0.73 20.5%,
+    0.771 21.8%,
+    0.808 23.1%,
+    0.844 24.5%,
+    0.874 25.8%,
+    0.903 27.2%,
+    0.928 28.6%,
+    0.952 30.1%,
+    0.972 31.6%,
+    0.988 33.1%,
+    1.01 35.7%,
+    1.025 38.5%,
+    1.034 41.6%,
+    1.038 45%,
+    1.035 50.1%,
+    1.012 64.2%,
+    1.003 73%,
+    0.999 83.7%,
+    1
+  );
+
+  --mochi-duration: 600ms;
+  --mochi-height: 40px;
+  --mochi-width: 350px;
+
+  --mochi-state-success: oklch(0.723 0.219 142.136);
+  --mochi-state-loading: oklch(0.556 0 0);
+  --mochi-state-error: oklch(0.637 0.237 25.331);
+  --mochi-state-warning: oklch(0.795 0.184 86.047);
+  --mochi-state-info: oklch(0.685 0.169 237.323);
+  --mochi-state-action: oklch(0.623 0.214 259.815);
 }
 
-html[dir="rtl"],
-[data-mochi-toaster][dir="rtl"] {
-  --toast-icon-margin-start: 4px;
-  --toast-icon-margin-end: -3px;
-  --toast-svg-margin-start: 0px;
-  --toast-svg-margin-end: -1px;
-  --toast-button-margin-start: 0;
-  --toast-button-margin-end: auto;
-  --toast-close-button-start: unset;
-  --toast-close-button-end: 0;
-  --toast-close-button-transform: translate(35%, -35%);
-}
+/* ---------------------------------- Toast --------------------------------- */
 
-[data-mochi-toaster] {
-  --gray1: hsl(0, 0%, 99%);
-  --gray2: hsl(0, 0%, 97.3%);
-  --gray3: hsl(0, 0%, 95.1%);
-  --gray4: hsl(0, 0%, 93%);
-  --gray5: hsl(0, 0%, 90.9%);
-  --gray6: hsl(0, 0%, 88.7%);
-  --gray7: hsl(0, 0%, 85.8%);
-  --gray8: hsl(0, 0%, 78%);
-  --gray9: hsl(0, 0%, 56.1%);
-  --gray10: hsl(0, 0%, 52.3%);
-  --gray11: hsl(0, 0%, 43.5%);
-  --gray12: hsl(0, 0%, 9%);
-  --border-radius: 8px;
-  position: fixed;
-  z-index: 999999999;
-  box-sizing: border-box;
-  width: var(--width);
+[data-mochi-toast] {
+  position: relative;
+  width: var(--mochi-width);
+  height: var(--_h, var(--mochi-height));
   padding: 0;
-  margin: 0;
+  contain: layout style;
+  overflow: visible;
   font-family:
     ui-sans-serif,
     system-ui,
@@ -59,713 +73,411 @@ html[dir="rtl"],
     Segoe UI Emoji,
     Segoe UI Symbol,
     Noto Color Emoji;
-  outline: none;
-  list-style: none;
-  transition: transform 400ms ease;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  opacity: 0;
+  transform: scale(0.95);
+  transform-origin: center;
 }
 
-@media (hover: none) and (pointer: coarse) {
-  [data-mochi-toaster][data-lifted="true"] {
-    transform: none;
+[data-mochi-toast][data-state="loading"] {
+  cursor: default;
+}
+
+[data-mochi-toast][data-ready="true"] {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    transform calc(var(--mochi-duration) * 0.66) var(--mochi-spring-easing),
+    opacity calc(var(--mochi-duration) * 0.66) var(--mochi-spring-easing),
+    height var(--mochi-duration) var(--mochi-spring-easing);
+}
+
+/* Exit */
+[data-mochi-toast][data-ready="true"][data-exiting="true"] {
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+/* ------------------------------- SVG Canvas ------------------------------- */
+
+[data-mochi-canvas] {
+  position: absolute;
+  right: 0;
+  left: 0;
+  contain: layout style;
+  overflow: visible;
+  pointer-events: none;
+  transform: translateZ(0);
+}
+
+[data-mochi-canvas][data-edge="top"] {
+  bottom: 0;
+  transform: scaleY(-1) translateZ(0);
+}
+
+[data-mochi-canvas][data-edge="bottom"] {
+  top: 0;
+}
+
+[data-mochi-svg] {
+  overflow: visible;
+}
+
+/* --------------------------------- Header --------------------------------- */
+
+[data-mochi-header] {
+  position: absolute;
+  left: var(--_px, 0px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  max-width: var(--_pw);
+  height: var(--mochi-height);
+  padding: 0.5rem;
+  overflow: hidden;
+  transform: var(--_ht);
+}
+
+[data-mochi-toast][data-ready="true"] [data-mochi-header] {
+  transition:
+    transform var(--mochi-duration) var(--mochi-spring-easing),
+    left var(--mochi-duration) var(--mochi-spring-easing),
+    max-width var(--mochi-duration) var(--mochi-spring-easing);
+}
+
+[data-mochi-header][data-edge="top"] {
+  bottom: 0;
+}
+
+[data-mochi-header][data-edge="bottom"] {
+  top: 0;
+}
+
+/* Header inner morphing */
+[data-mochi-header-stack] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+}
+
+[data-mochi-header-inner] {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  white-space: nowrap;
+  opacity: 1;
+  filter: blur(0px);
+  transform: translateZ(0);
+}
+
+[data-mochi-header-inner][data-layer="current"] {
+  position: relative;
+  z-index: 1;
+  animation: mochi-header-enter var(--mochi-duration) var(--mochi-spring-easing)
+    both;
+}
+
+[data-mochi-header-inner][data-layer="current"]:not(:only-child),
+[data-mochi-header-inner][data-exiting="true"] {
+  will-change: opacity, filter;
+}
+
+[data-mochi-header-inner][data-layer="prev"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+[data-mochi-header-inner][data-exiting="true"] {
+  animation: mochi-header-exit calc(var(--mochi-duration) * 0.7) ease forwards;
+}
+
+/* ---------------------------------- Badge --------------------------------- */
+
+[data-mochi-badge] {
+  box-sizing: border-box;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  color: var(--mochi-tone, currentColor);
+  background-color: var(--mochi-tone-bg, transparent);
+  border-radius: 9999px;
+}
+
+/* ---------------------------------- Title --------------------------------- */
+
+[data-mochi-title] {
+  font-size: 0.825rem;
+  font-weight: 500;
+  line-height: 1rem;
+  color: var(--mochi-tone, currentColor);
+  text-transform: capitalize;
+}
+
+/* ------------------------------ State Colors ------------------------------ */
+
+:is(
+    [data-mochi-badge],
+    [data-mochi-title],
+    [data-mochi-action-button]
+  )[data-state] {
+  --_c: var(--mochi-state-success);
+}
+
+:is(
+    [data-mochi-badge],
+    [data-mochi-title],
+    [data-mochi-action-button]
+  )[data-state="loading"] {
+  --_c: var(--mochi-state-loading);
+}
+
+:is(
+    [data-mochi-badge],
+    [data-mochi-title],
+    [data-mochi-action-button]
+  )[data-state="error"] {
+  --_c: var(--mochi-state-error);
+}
+
+:is(
+    [data-mochi-badge],
+    [data-mochi-title],
+    [data-mochi-action-button]
+  )[data-state="warning"] {
+  --_c: var(--mochi-state-warning);
+}
+
+:is(
+    [data-mochi-badge],
+    [data-mochi-title],
+    [data-mochi-action-button]
+  )[data-state="info"] {
+  --_c: var(--mochi-state-info);
+}
+
+:is(
+    [data-mochi-badge],
+    [data-mochi-title],
+    [data-mochi-action-button]
+  )[data-state="action"] {
+  --_c: var(--mochi-state-action);
+}
+
+:is([data-mochi-badge], [data-mochi-title])[data-state] {
+  --mochi-tone: var(--_c);
+  --mochi-tone-bg: color-mix(in oklch, var(--_c) 20%, transparent);
+}
+
+/* --------------------------------- Content -------------------------------- */
+
+[data-mochi-content] {
+  position: absolute;
+  left: 0;
+  z-index: 10;
+  width: 100%;
+  pointer-events: none;
+  opacity: var(--_co, 0);
+}
+
+[data-mochi-content]:not([data-visible="true"]) {
+  content-visibility: hidden;
+}
+
+[data-mochi-toast][data-ready="true"] [data-mochi-content] {
+  transition: opacity calc(var(--mochi-duration) * 0.08) ease
+    calc(var(--mochi-duration) * 0.04);
+}
+
+[data-mochi-content][data-edge="top"] {
+  top: 0;
+}
+
+[data-mochi-content][data-edge="bottom"] {
+  top: var(--mochi-height);
+}
+
+[data-mochi-content][data-visible="true"] {
+  pointer-events: auto;
+}
+
+[data-mochi-toast][data-ready="true"]
+  [data-mochi-content][data-visible="true"] {
+  transition: opacity calc(var(--mochi-duration) * 0.6) ease
+    calc(var(--mochi-duration) * 0.3);
+}
+
+[data-mochi-description] {
+  width: 100%;
+  padding: 1rem;
+  contain: layout style paint;
+  content-visibility: auto;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: left;
+}
+
+/* --------------------------------- Button --------------------------------- */
+
+[data-mochi-action-button] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  margin-top: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--mochi-btn-color, currentColor);
+  text-decoration: none;
+  cursor: pointer;
+  background-color: var(--mochi-btn-bg, transparent);
+  border: 0;
+  border-radius: 9999px;
+  transition: background-color 150ms ease;
+}
+
+[data-mochi-action-button]:hover {
+  background-color: var(--mochi-btn-bg-hover, transparent);
+}
+
+[data-mochi-action-button][data-state] {
+  --mochi-btn-color: var(--_c);
+  --mochi-btn-bg: color-mix(in oklch, var(--_c) 15%, transparent);
+  --mochi-btn-bg-hover: color-mix(in oklch, var(--_c) 25%, transparent);
+}
+
+/* -------------------------------- Animations ------------------------------ */
+
+[data-mochi-icon="spin"] {
+  animation: mochi-spin 1s linear infinite;
+}
+
+@keyframes mochi-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-[data-mochi-toaster][data-x-position="right"] {
-  right: var(--offset-right);
+@keyframes mochi-header-enter {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+  }
 }
 
-[data-mochi-toaster][data-x-position="left"] {
-  left: var(--offset-left);
+@keyframes mochi-header-exit {
+  from {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    filter: blur(6px);
+  }
 }
 
-[data-mochi-toaster][data-x-position="center"] {
+/* -------------------------------- Viewports ------------------------------- */
+
+[data-mochi-viewport] {
+  --mochi-offset: 1.25rem;
+  position: fixed;
+  z-index: 999999999;
+  contain: layout style;
+  pointer-events: none;
+  transition: height 300ms var(--mochi-spring-easing);
+}
+
+/* Vertical edge */
+[data-mochi-viewport][data-position^="top"] {
+  top: var(--mochi-offset);
+}
+
+[data-mochi-viewport][data-position^="bottom"] {
+  bottom: var(--mochi-offset);
+}
+
+/* Horizontal alignment */
+[data-mochi-viewport][data-position$="left"] {
+  left: var(--mochi-offset);
+}
+
+[data-mochi-viewport][data-position$="right"] {
+  right: var(--mochi-offset);
+}
+
+[data-mochi-viewport][data-position$="center"] {
   left: 50%;
   transform: translateX(-50%);
 }
 
-[data-mochi-toaster][data-y-position="top"] {
-  top: var(--offset-top);
-}
-
-[data-mochi-toaster][data-y-position="bottom"] {
-  bottom: var(--offset-bottom);
-}
-
-[data-mochi-toast] {
-  --y: translateY(100%);
-  --lift-amount: calc(var(--lift) * var(--gap));
-  position: absolute;
-  z-index: var(--z-index);
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
-  touch-action: none;
-  outline: none;
-  opacity: 0;
-  transform: var(--y);
-  transition:
-    transform 400ms,
-    opacity 400ms,
-    height 400ms,
-    box-shadow 200ms;
-}
-
-[data-mochi-toast][data-styled="true"] {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  width: var(--width);
-  padding: 16px;
-  font-size: 13px;
-  color: var(--normal-text);
-  background: var(--normal-bg);
-  border: 1px solid var(--normal-border);
-  border-radius: var(--border-radius);
-  box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-[data-mochi-toast]:focus-visible {
-  box-shadow:
-    0px 4px 12px rgba(0, 0, 0, 0.1),
-    0 0 0 2px rgba(0, 0, 0, 0.2);
-}
-
-[data-mochi-toast][data-y-position="top"] {
-  --y: translateY(-100%);
-  --lift: 1;
-  --lift-amount: calc(1 * var(--gap));
-  top: 0;
-}
-
-[data-mochi-toast][data-y-position="bottom"] {
-  --y: translateY(100%);
-  --lift: -1;
-  --lift-amount: calc(var(--lift) * var(--gap));
-  bottom: 0;
-}
-
-[data-mochi-toast][data-styled="true"] [data-description] {
-  font-weight: 400;
-  line-height: 1.4;
-  color: #3f3f3f;
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-styled="true"]
-  [data-description] {
-  color: inherit;
-}
-
-[data-mochi-toaster][data-mochi-theme="dark"] [data-description] {
-  color: hsl(0, 0%, 91%);
-}
-
-[data-mochi-toast][data-styled="true"] [data-title] {
-  font-weight: 500;
-  line-height: 1.5;
-  color: inherit;
-}
-
-[data-mochi-toast][data-styled="true"] [data-icon] {
-  position: relative;
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: flex-start;
-  width: 16px;
-  height: 16px;
-  margin-right: var(--toast-icon-margin-end);
-  margin-left: var(--toast-icon-margin-start);
-}
-
-[data-mochi-toast][data-promise="true"] [data-icon] > svg {
-  opacity: 0;
-  transform: scale(0.8);
-  transform-origin: center;
-  animation: mochi-fade-in 300ms ease forwards;
-}
-
-[data-mochi-toast][data-styled="true"] [data-icon] > * {
-  flex-shrink: 0;
-}
-
-[data-mochi-toast][data-styled="true"] [data-icon] svg {
-  margin-right: var(--toast-svg-margin-end);
-  margin-left: var(--toast-svg-margin-start);
-}
-
-[data-mochi-toast][data-styled="true"] [data-content] {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-[data-mochi-toast][data-styled="true"] [data-button] {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  height: 24px;
-  padding-right: 8px;
-  padding-left: 8px;
-  margin-right: var(--toast-button-margin-end);
-  margin-left: var(--toast-button-margin-start);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--normal-bg);
-  cursor: pointer;
-  outline: none;
-  background: var(--normal-text);
-  border: none;
-  border-radius: 4px;
-  transition:
-    opacity 400ms,
-    box-shadow 200ms;
-}
-
-[data-mochi-toast][data-styled="true"] [data-button]:focus-visible {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
-}
-
-[data-mochi-toast][data-styled="true"] [data-button]:first-of-type {
-  margin-right: var(--toast-button-margin-end);
-  margin-left: var(--toast-button-margin-start);
-}
-
-[data-mochi-toast][data-styled="true"] [data-cancel] {
-  color: var(--normal-text);
-  background: rgba(0, 0, 0, 0.08);
-}
-
-[data-mochi-toaster][data-mochi-theme="dark"]
-  [data-mochi-toast][data-styled="true"]
-  [data-cancel] {
-  background: rgba(255, 255, 255, 0.3);
-}
-
-[data-mochi-toast][data-styled="true"] [data-close-button] {
-  position: absolute;
-  top: 0;
-  right: var(--toast-close-button-end);
-  left: var(--toast-close-button-start);
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: var(--normal-text);
-  cursor: pointer;
-  background: var(--normal-bg);
-  border: 1px solid var(--normal-border);
-  border-radius: 50%;
-  transform: var(--toast-close-button-transform);
-  transition:
-    opacity 100ms,
-    background 200ms,
-    border-color 200ms;
-}
-
-[data-mochi-toast][data-styled="true"] [data-close-button]:focus-visible {
-  box-shadow:
-    0px 4px 12px rgba(0, 0, 0, 0.1),
-    0 0 0 2px rgba(0, 0, 0, 0.2);
-}
-
-[data-mochi-toast][data-styled="true"] [data-disabled="true"] {
-  cursor: not-allowed;
-}
-
-[data-mochi-toast][data-styled="true"]:hover [data-close-button]:hover {
-  background: var(--gray2);
-  border-color: var(--gray5);
-}
-
-[data-mochi-toast][data-swiping="true"]::before {
-  position: absolute;
-  right: -100%;
-  left: -100%;
-  z-index: -1;
-  height: 100%;
-  content: "";
-}
-
-[data-mochi-toast][data-y-position="top"][data-swiping="true"]::before {
-  bottom: 50%;
-  transform: scaleY(3) translateY(50%);
-}
-
-[data-mochi-toast][data-y-position="bottom"][data-swiping="true"]::before {
-  top: 50%;
-  transform: scaleY(3) translateY(-50%);
-}
-
-[data-mochi-toast][data-swiping="false"][data-removed="true"]::before {
-  position: absolute;
-  inset: 0;
-  content: "";
-  transform: scaleY(2);
-}
-
-[data-mochi-toast][data-expanded="true"]::after {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  width: 100%;
-  height: calc(var(--gap) + 1px);
-  content: "";
-}
-
-[data-mochi-toast][data-mounted="true"] {
-  --y: translateY(0);
-  opacity: 1;
-}
-
-[data-mochi-toast][data-expanded="false"][data-front="false"] {
-  --y: translateY(calc(var(--lift-amount) * var(--toasts-before)))
-    scale(calc(-1 * var(--scale)));
-  height: var(--front-toast-height);
-  --scale: var(--toasts-before) * 0.05 + 1;
-}
-
-[data-mochi-toast] > * {
-  transition: opacity 400ms;
-}
-
-[data-mochi-toast][data-x-position="right"] {
-  right: 0;
-}
-
-[data-mochi-toast][data-x-position="left"] {
-  left: 0;
-}
-
-[data-mochi-toast][data-expanded="false"][data-front="false"][data-styled="true"]
-  > * {
-  opacity: 0;
-}
-
-[data-mochi-toast][data-visible="false"] {
-  pointer-events: none;
-  opacity: 0;
-}
-
-[data-mochi-toast][data-mounted="true"][data-expanded="true"] {
-  --y: translateY(calc(var(--lift) * var(--offset)));
-  height: var(--initial-height);
-}
-
-[data-mochi-toast][data-removed="true"][data-front="true"][data-swipe-out="false"] {
-  --y: translateY(calc(var(--lift) * -100%));
-  opacity: 0;
-}
-
-[data-mochi-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="true"] {
-  --y: translateY(calc(var(--lift) * var(--offset) + var(--lift) * -100%));
-  opacity: 0;
-}
-
-[data-mochi-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="false"] {
-  --y: translateY(40%);
-  opacity: 0;
-  transition:
-    transform 500ms,
-    opacity 200ms;
-}
-
-[data-mochi-toast][data-removed="true"][data-front="false"]::before {
-  height: calc(var(--initial-height) + 20%);
-}
-
-[data-mochi-toast][data-swiping="true"] {
-  transform: var(--y) translateY(var(--swipe-amount-y, 0px))
-    translateX(var(--swipe-amount-x, 0px));
-  transition: none;
-}
-
-[data-mochi-toast][data-swiped="true"] {
-  -webkit-user-select: none; /* Safari 3+ */
-  user-select: none;
-}
-
-[data-mochi-toast][data-swipe-out="true"][data-y-position="bottom"],
-[data-mochi-toast][data-swipe-out="true"][data-y-position="top"] {
-  animation-duration: 200ms;
-  animation-timing-function: ease-out;
-  animation-fill-mode: forwards;
-}
-
-[data-mochi-toast][data-swipe-out="true"][data-swipe-direction="left"] {
-  animation-name: swipe-out-left;
-}
-
-[data-mochi-toast][data-swipe-out="true"][data-swipe-direction="right"] {
-  animation-name: swipe-out-right;
-}
-
-[data-mochi-toast][data-swipe-out="true"][data-swipe-direction="up"] {
-  animation-name: swipe-out-up;
-}
-
-[data-mochi-toast][data-swipe-out="true"][data-swipe-direction="down"] {
-  animation-name: swipe-out-down;
-}
-
-@keyframes swipe-out-left {
-  from {
-    transform: var(--y) translateX(var(--swipe-amount-x));
-    opacity: 1;
-  }
-
-  to {
-    transform: var(--y) translateX(calc(var(--swipe-amount-x) - 100%));
-    opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  [data-mochi-toast][data-ready="true"]:hover,
+  [data-mochi-toast][data-ready="true"][data-exiting="true"] {
+    will-change: transform, opacity, height;
   }
 }
 
-@keyframes swipe-out-right {
-  from {
-    transform: var(--y) translateX(var(--swipe-amount-x));
-    opacity: 1;
-  }
-
-  to {
-    transform: var(--y) translateX(calc(var(--swipe-amount-x) + 100%));
-    opacity: 0;
-  }
-}
-
-@keyframes swipe-out-up {
-  from {
-    transform: var(--y) translateY(var(--swipe-amount-y));
-    opacity: 1;
-  }
-
-  to {
-    transform: var(--y) translateY(calc(var(--swipe-amount-y) - 100%));
-    opacity: 0;
+@media (prefers-reduced-motion: reduce) {
+  [data-mochi-viewport],
+  [data-mochi-viewport] *,
+  [data-mochi-viewport] *::before,
+  [data-mochi-viewport] *::after {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
   }
 }
 
-@keyframes swipe-out-down {
-  from {
-    transform: var(--y) translateY(var(--swipe-amount-y));
-    opacity: 1;
-  }
+/* --------------------------------- Themes -------------------------------- */
 
-  to {
-    transform: var(--y) translateY(calc(var(--swipe-amount-y) + 100%));
-    opacity: 0;
-  }
+[data-mochi-viewport][data-theme="dark"] [data-mochi-description] {
+  color: rgba(0, 0, 0, 0.5);
 }
 
-@media (max-width: 600px) {
-  [data-mochi-toaster] {
-    position: fixed;
-    right: var(--mobile-offset-right);
-    left: var(--mobile-offset-left);
-    width: 100%;
-  }
-
-  [data-mochi-toaster][dir="rtl"] {
-    left: calc(var(--mobile-offset-left) * -1);
-  }
-
-  [data-mochi-toaster] [data-mochi-toast] {
-    right: 0;
-    left: 0;
-    width: calc(100% - var(--mobile-offset-left) * 2);
-  }
-
-  [data-mochi-toaster][data-x-position="left"] {
-    left: var(--mobile-offset-left);
-  }
-
-  [data-mochi-toaster][data-y-position="bottom"] {
-    bottom: var(--mobile-offset-bottom);
-  }
-
-  [data-mochi-toaster][data-y-position="top"] {
-    top: var(--mobile-offset-top);
-  }
-
-  [data-mochi-toaster][data-x-position="center"] {
-    right: var(--mobile-offset-right);
-    left: var(--mobile-offset-left);
-    transform: none;
-  }
+[data-mochi-viewport][data-theme="light"] [data-mochi-description] {
+  color: rgba(255, 255, 255, 0.5);
 }
 
-[data-mochi-toaster][data-mochi-theme="light"] {
-  --normal-bg: #fff;
-  --normal-border: var(--gray4);
-  --normal-text: var(--gray12);
+/* --------------------------------- Colors -------------------------------- */
 
-  --success-bg: hsl(143, 85%, 96%);
-  --success-border: hsl(145, 92%, 87%);
-  --success-text: hsl(140, 100%, 27%);
-
-  --info-bg: hsl(208, 100%, 97%);
-  --info-border: hsl(221, 91%, 93%);
-  --info-text: hsl(210, 92%, 45%);
-
-  --warning-bg: hsl(49, 100%, 97%);
-  --warning-border: hsl(49, 91%, 84%);
-  --warning-text: hsl(31, 92%, 45%);
-
-  --error-bg: hsl(359, 100%, 97%);
-  --error-border: hsl(359, 100%, 94%);
-  --error-text: hsl(360, 100%, 45%);
+/* White toast: dark text on white background */
+[data-mochi-viewport][data-color="white"][data-theme="light"]
+  [data-mochi-toast] {
+  color: #1a1a1a;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.12));
 }
 
-[data-mochi-toaster][data-mochi-theme="light"]
-  [data-mochi-toast][data-invert="true"] {
-  --normal-bg: #000;
-  --normal-border: hsl(0, 0%, 20%);
-  --normal-text: var(--gray1);
+[data-mochi-viewport][data-color="white"][data-theme="light"]
+  [data-mochi-description] {
+  color: rgba(0, 0, 0, 0.5);
 }
 
-[data-mochi-toaster][data-mochi-theme="dark"]
-  [data-mochi-toast][data-invert="true"] {
-  --normal-bg: #fff;
-  --normal-border: var(--gray3);
-  --normal-text: var(--gray12);
+/* Mocha toast: light text on dark brown background */
+[data-mochi-viewport][data-color="mocha"][data-theme="light"]
+  [data-mochi-toast] {
+  color: #f5f0eb;
 }
 
-[data-mochi-toaster][data-mochi-theme="dark"] {
-  --normal-bg: #000;
-  --normal-bg-hover: hsl(0, 0%, 12%);
-  --normal-border: hsl(0, 0%, 20%);
-  --normal-border-hover: hsl(0, 0%, 25%);
-  --normal-text: var(--gray1);
-
-  --success-bg: hsl(150, 100%, 6%);
-  --success-border: hsl(147, 100%, 12%);
-  --success-text: hsl(150, 86%, 65%);
-
-  --info-bg: hsl(215, 100%, 6%);
-  --info-border: hsl(223, 43%, 17%);
-  --info-text: hsl(216, 87%, 65%);
-
-  --warning-bg: hsl(64, 100%, 6%);
-  --warning-border: hsl(60, 100%, 9%);
-  --warning-text: hsl(46, 87%, 65%);
-
-  --error-bg: hsl(358, 76%, 10%);
-  --error-border: hsl(357, 89%, 16%);
-  --error-text: hsl(358, 100%, 81%);
+[data-mochi-viewport][data-color="mocha"][data-theme="light"]
+  [data-mochi-description] {
+  color: rgba(255, 255, 255, 0.5);
 }
 
-[data-mochi-toaster][data-mochi-theme="dark"]
-  [data-mochi-toast]
-  [data-close-button] {
-  color: var(--normal-text);
-  background: var(--normal-bg);
-  border-color: var(--normal-border);
-}
-
-[data-mochi-toaster][data-mochi-theme="dark"]
-  [data-mochi-toast]
-  [data-close-button]:hover {
-  background: var(--normal-bg-hover);
-  border-color: var(--normal-border-hover);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="success"] {
-  color: var(--success-text);
-  background: var(--success-bg);
-  border-color: var(--success-border);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="success"]
-  [data-close-button] {
-  color: var(--success-text);
-  background: var(--success-bg);
-  border-color: var(--success-border);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="info"] {
-  color: var(--info-text);
-  background: var(--info-bg);
-  border-color: var(--info-border);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="info"]
-  [data-close-button] {
-  color: var(--info-text);
-  background: var(--info-bg);
-  border-color: var(--info-border);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="warning"] {
-  color: var(--warning-text);
-  background: var(--warning-bg);
-  border-color: var(--warning-border);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="warning"]
-  [data-close-button] {
-  color: var(--warning-text);
-  background: var(--warning-bg);
-  border-color: var(--warning-border);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="error"] {
-  color: var(--error-text);
-  background: var(--error-bg);
-  border-color: var(--error-border);
-}
-
-[data-rich-colors="true"][data-mochi-toast][data-type="error"]
-  [data-close-button] {
-  color: var(--error-text);
-  background: var(--error-bg);
-  border-color: var(--error-border);
-}
-
-.mochi-loading-wrapper {
-  --size: 16px;
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  width: var(--size);
-  height: var(--size);
-}
-
-.mochi-loading-wrapper[data-visible="false"] {
-  transform-origin: center;
-  animation: mochi-fade-out 0.2s ease forwards;
-}
-
-.mochi-spinner {
-  position: relative;
-  top: 50%;
-  left: 50%;
-  width: var(--size);
-  height: var(--size);
-}
-
-.mochi-loading-bar {
-  position: absolute;
-  top: -3.9%;
-  left: -10%;
-  width: 24%;
-  height: 8%;
-  background: var(--gray11);
-  border-radius: 6px;
-  animation: mochi-spin 1.2s linear infinite;
-}
-
-.mochi-loading-bar:nth-child(1) {
-  transform: rotate(0.0001deg) translate(146%);
-  animation-delay: -1.2s;
-}
-
-.mochi-loading-bar:nth-child(2) {
-  transform: rotate(30deg) translate(146%);
-  animation-delay: -1.1s;
-}
-
-.mochi-loading-bar:nth-child(3) {
-  transform: rotate(60deg) translate(146%);
-  animation-delay: -1s;
-}
-
-.mochi-loading-bar:nth-child(4) {
-  transform: rotate(90deg) translate(146%);
-  animation-delay: -0.9s;
-}
-
-.mochi-loading-bar:nth-child(5) {
-  transform: rotate(120deg) translate(146%);
-  animation-delay: -0.8s;
-}
-
-.mochi-loading-bar:nth-child(6) {
-  transform: rotate(150deg) translate(146%);
-  animation-delay: -0.7s;
-}
-
-.mochi-loading-bar:nth-child(7) {
-  transform: rotate(180deg) translate(146%);
-  animation-delay: -0.6s;
-}
-
-.mochi-loading-bar:nth-child(8) {
-  transform: rotate(210deg) translate(146%);
-  animation-delay: -0.5s;
-}
-
-.mochi-loading-bar:nth-child(9) {
-  transform: rotate(240deg) translate(146%);
-  animation-delay: -0.4s;
-}
-
-.mochi-loading-bar:nth-child(10) {
-  transform: rotate(270deg) translate(146%);
-  animation-delay: -0.3s;
-}
-
-.mochi-loading-bar:nth-child(11) {
-  transform: rotate(300deg) translate(146%);
-  animation-delay: -0.2s;
-}
-
-.mochi-loading-bar:nth-child(12) {
-  transform: rotate(330deg) translate(146%);
-  animation-delay: -0.1s;
-}
-
-@keyframes mochi-fade-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes mochi-fade-out {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-}
-
-@keyframes mochi-spin {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0.15;
-  }
-}
-
-@media (prefers-reduced-motion) {
-  [data-mochi-toast],
-  [data-mochi-toast] > *,
-  .mochi-loading-bar {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-
-.mochi-loader {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  transform-origin: center;
-  transition:
-    opacity 200ms,
-    transform 200ms;
-}
-
-.mochi-loader[data-visible="false"] {
-  opacity: 0;
-  transform: scale(0.8) translate(-50%, -50%);
-}
+/* Black toast: inherits existing light theme behavior (light text on dark bg) */

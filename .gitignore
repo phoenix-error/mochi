@@ -10,3 +10,10 @@ dist
 *.tsbuildinfo
 next-env.d.ts
 .worktrees/
+
+# opensrc - source code for packages
+opensrc/
+
+# editor/agent tool directories
+.opencode/
+.claude/worktrees/

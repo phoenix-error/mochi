@@ -1,3 +1,34 @@
+# Mochi — Agent Instructions
+
+## Memory System
+
+This project has a persistent memory system at `/memory`. **You must use it.**
+
+### Before doing any work:
+
+1. Read `memory/state.md` — current project state, in-progress work, known issues
+2. Read `memory/architecture.md` — system design, data models, key decisions
+3. Read `memory/prds/_index.md` — list of all PRDs with status
+
+### When working on a specific feature:
+
+4. Read the relevant `memory/prds/<feature>.md` for requirements and context
+
+### After completing work:
+
+5. **Append to `memory/changelog.md`** — what was built, key files, commit hash
+6. **Update `memory/state.md`** — move items between In Progress / Recently Completed, update Known Issues and Open Questions
+7. **Update `memory/architecture.md`** — if any structural decisions were made, add to the Decisions Log table
+8. **Update `memory/prds/<feature>.md`** — set status to `done`, note implementation details
+9. **Update `memory/prds/_index.md`** — update the status column
+
+### When starting new work:
+
+10. Create a new `memory/prds/<feature>.md` with status `planned` or `in-progress`
+11. Register it in `memory/prds/_index.md`
+
+---
+
 # Ultracite Code Standards
 
 This project uses **Ultracite**, a zero-config preset that enforces strict code quality standards through automated formatting and linting.

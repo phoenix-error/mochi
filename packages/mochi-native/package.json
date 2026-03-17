@@ -52,8 +52,14 @@
     "expo"
   ],
   "license": "MIT",
+  "author": "Luca Becker",
   "repository": {
     "type": "git",
-    "url": "https://github.com/YOUR_USERNAME/mochi"
+    "url": "git+https://github.com/phoenix-error/mochi.git",
+    "directory": "packages/mochi-native"
+  },
+  "homepage": "https://github.com/phoenix-error/mochi#readme",
+  "bugs": {
+    "url": "https://github.com/phoenix-error/mochi/issues"
   }
 }

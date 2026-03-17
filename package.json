@@ -15,5 +15,12 @@
     "typescript": "^5.7.0",
     "ultracite": "7.2.3"
   },
-  "packageManager": "pnpm@9.15.0"
+  "packageManager": "pnpm@9.15.0",
+  "author": "Luca Becker",
+  "license": "MIT",
+  "description": "Beautiful toast notifications for React",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/phoenix-error/mochi.git"
+  }
 }

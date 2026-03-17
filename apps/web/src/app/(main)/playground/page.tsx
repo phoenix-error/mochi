@@ -153,7 +153,7 @@ const PRESET_GROUPS: PresetGroup[] = [
         label: "Custom JSX",
         type: "custom",
         fire: () =>
-          toast.custom((t) => (
+          toast.custom((t: string | number) => (
             <div className="flex items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-background text-sm shadow-lg">
               <span>🍡</span>
               <span className="font-medium">Custom toast content!</span>

@@ -143,6 +143,13 @@ type Offset =
 
 export type ToastColor = "black" | "white" | "mocha";
 
+export type AnimationPreset =
+  | "smooth"
+  | "bouncy"
+  | "subtle"
+  | "snappy"
+  | { bounce: number; spring: boolean };
+
 export interface ToasterProps {
   className?: string;
   closeButton?: boolean;
@@ -161,6 +168,7 @@ export interface ToasterProps {
   mobileOffset?: Offset;
   offset?: Offset;
   position?: Position;
+  preset?: AnimationPreset;
   richColors?: boolean;
   roundness?: number;
   style?: React.CSSProperties;

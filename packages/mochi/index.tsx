@@ -1,11 +1,13 @@
 "use client";
 
-import { motion } from "motion/react";
+import { animate } from "motion";
 import React from "react";
 import ReactDOM from "react-dom";
-
 import { getAsset, STATE_ICON } from "./assets";
 import { useIsDocumentHidden } from "./hooks";
+import { morphPath, morphPathCenter, PH } from "./morph-path";
+import type { PresetConfig } from "./presets";
+import { resolvePreset } from "./presets";
 import { ToastState, toast } from "./state";
 import "./styles.css";
 import {
@@ -17,38 +19,54 @@ import {
   type ToastToDismiss,
   type ToastTypes,
 } from "./types";
+import {
+  useBodySquish,
+  useErrorShake,
+  useExpandSquish,
+  useLandingSquish,
+} from "./use-squish";
 
 /* -------------------------------- Constants ------------------------------- */
 
-const HEIGHT = 40;
-const WIDTH = 350;
-const DEFAULT_ROUNDNESS = 16;
 const DURATION_MS = 600;
-const PILL_PADDING = 10;
-const BLUR_RATIO = 0.5;
-const MIN_EXPAND_RATIO = 2.25;
 const HEADER_EXIT_MS = DURATION_MS * 0.7;
 const TOAST_LIFETIME = 4000;
 const EXIT_DURATION = 600;
 const SWIPE_DISMISS = 30;
 const SWIPE_MAX = 20;
 const AUTO_EXPAND_DELAY = TOAST_LIFETIME * 0.025;
-const AUTO_COLLAPSE_DELAY = TOAST_LIFETIME - 2000;
 const VISIBLE_TOASTS = 3;
 const STACK_GAP = 18;
 const EXPANDED_GAP = 12;
-
-const SPRING = {
-  type: "spring" as const,
-  bounce: 0.25,
-  duration: DURATION_MS / 1000,
-};
+const PRE_DISMISS_COLLAPSE_MS = 900;
+const PRE_DISMISS_DELAY_MS = 800;
 
 const THEME_FILLS: Record<string, Record<string, string>> = {
   black: { light: "#1a1a1a", dark: "#f2f2f2" },
   white: { light: "#ffffff", dark: "#1a1a1a" },
   mocha: { light: "#3c2a21", dark: "#d5c4a1" },
 } as const;
+
+/* ----------------------------- Reduced Motion ------------------------------ */
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = React.useState(() => {
+    if (typeof window === "undefined") {
+      return false;
+    }
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  });
+
+  React.useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const handler = (e: MediaQueryListEvent) => setReduced(e.matches);
+    setReduced(mq.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  return reduced;
+}
 
 /* -------------------------------- Helpers --------------------------------- */
 
@@ -66,38 +84,6 @@ function expandDir(pos: Position) {
   return pos.startsWith("top") ? ("bottom" as const) : ("top" as const);
 }
 
-/* ----------------------------- GooeyDefs ---------------------------------- */
-
-const GooeyDefs = React.memo(function GooeyDefs({
-  filterId,
-  blur,
-}: {
-  filterId: string;
-  blur: number;
-}) {
-  return (
-    <defs>
-      <filter
-        colorInterpolationFilters="sRGB"
-        height="140%"
-        id={filterId}
-        width="140%"
-        x="-20%"
-        y="-20%"
-      >
-        <feGaussianBlur in="SourceGraphic" result="blur" stdDeviation={blur} />
-        <feColorMatrix
-          in="blur"
-          mode="matrix"
-          result="goo"
-          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -10"
-        />
-        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-      </filter>
-    </defs>
-  );
-});
-
 /* --------------------------------- Toast ---------------------------------- */
 
 interface MochiToastProps {
@@ -111,8 +97,9 @@ interface MochiToastProps {
   interacting: boolean;
   onActiveChange?: () => void;
   position: Position;
+  preset: PresetConfig;
+  reducedMotion: boolean;
   removeToast: (toast: ToastT) => void;
-  roundness: number;
   toast: ToastT;
   unstyled?: boolean;
 }
@@ -121,7 +108,6 @@ const MochiToast = React.memo(function MochiToast({
   toast: t,
   position,
   fill,
-  roundness,
   removeToast,
   duration: durationFromToaster,
   expanded: toasterExpanded,
@@ -132,14 +118,17 @@ const MochiToast = React.memo(function MochiToast({
   autoExpandDelayMs,
   autoCollapseDelayMs,
   onActiveChange,
+  preset,
+  reducedMotion,
 }: MochiToastProps) {
   const pill = pillAlign(position);
   const expand = expandDir(position);
+  const isRight = pill === "right";
+  const isCenter = pill === "center";
 
   const toastType = t.type as ToastTypes;
   const isCustom = Boolean(t.jsx || t.unstyled || unstyled);
   const dismissible = t.dismissible !== false;
-  // Map "default"/"normal" to "success" for visual state (icon + color)
   const visualState: string =
     !toastType || toastType === "default" || toastType === "normal"
       ? "success"
@@ -221,7 +210,7 @@ const MochiToast = React.memo(function MochiToast({
   const allowExpand = isLoading ? false : canExpand;
   const open = hasDesc && isExpanded && allowExpand && !isLoading;
 
-  // Auto-expand/collapse (Sileo-style autopilot)
+  // Auto-expand/collapse
   const autoExpandRef = React.useRef<number | null>(null);
   const autoCollapseRef = React.useRef<number | null>(null);
 
@@ -281,97 +270,194 @@ const MochiToast = React.memo(function MochiToast({
   // Exiting state
   const [exiting, setExiting] = React.useState(false);
 
-  // Pill width measurement
-  const [pillWidth, setPillWidth] = React.useState(0);
-  const innerRef = React.useRef<HTMLDivElement>(null);
+  // ── DOM refs ────────────────────────────────────────────────────────────
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
   const headerRef = React.useRef<HTMLDivElement>(null);
-  const headerPadRef = React.useRef<number | null>(null);
-  const pillRoRef = React.useRef<ResizeObserver | null>(null);
-  const pillRafRef = React.useRef(0);
-  const pillObservedRef = React.useRef<Element | null>(null);
-
-  React.useLayoutEffect(() => {
-    const el = innerRef.current;
-    const header = headerRef.current;
-    if (!(el && header)) {
-      return;
-    }
-    if (headerPadRef.current === null) {
-      const cs = getComputedStyle(header);
-      headerPadRef.current =
-        Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
-    }
-    const px = headerPadRef.current;
-    const measure = () => {
-      const w = el.scrollWidth + px + PILL_PADDING;
-      if (w > PILL_PADDING) {
-        setPillWidth((prev) => (prev === w ? prev : w));
-      }
-    };
-    measure();
-
-    if (!pillRoRef.current) {
-      pillRoRef.current = new ResizeObserver(() => {
-        cancelAnimationFrame(pillRafRef.current);
-        pillRafRef.current = requestAnimationFrame(() => {
-          const inner = innerRef.current;
-          const pad = headerPadRef.current ?? 0;
-          if (!inner) {
-            return;
-          }
-          const w = inner.scrollWidth + pad + PILL_PADDING;
-          if (w > PILL_PADDING) {
-            setPillWidth((prev) => (prev === w ? prev : w));
-          }
-        });
-      });
-    }
-
-    if (pillObservedRef.current !== el) {
-      if (pillObservedRef.current) {
-        pillRoRef.current.unobserve(pillObservedRef.current);
-      }
-      pillRoRef.current.observe(el);
-      pillObservedRef.current = el;
-    }
-  }, [headerLayer.current.key]);
+  // ── Dimension measurement (goey-toast pattern) ─────────────────────────
+  const dimsRef = React.useRef({ pw: 0, bw: 0, th: 0 });
+  const aDims = React.useRef({ pw: 0, bw: 0, th: 0 });
+  const [dims, setDims] = React.useState({ pw: 0, bw: 0, th: 0 });
 
   React.useEffect(() => {
-    return () => {
-      cancelAnimationFrame(pillRafRef.current);
-      pillRoRef.current?.disconnect();
-    };
+    dimsRef.current = dims;
+  }, [dims]);
+
+  const measure = React.useCallback(() => {
+    if (!(headerRef.current && contentRef.current)) {
+      return;
+    }
+    const wr = wrapperRef.current;
+    const savedW = wr?.style.width ?? "";
+    const savedOv = contentRef.current.style.overflow;
+    const savedMH = contentRef.current.style.maxHeight;
+    const savedCW = contentRef.current.style.width;
+
+    // Clear constraints for accurate measurement
+    if (wr) {
+      wr.style.width = "";
+    }
+    contentRef.current.style.overflow = "";
+    contentRef.current.style.maxHeight = "";
+    contentRef.current.style.width = "";
+
+    const cs = getComputedStyle(contentRef.current);
+    const paddingX =
+      Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
+    const pw = headerRef.current.offsetWidth + paddingX;
+    const bw = contentRef.current.offsetWidth;
+    const th = contentRef.current.offsetHeight;
+
+    // Restore constraints
+    if (wr) {
+      wr.style.width = savedW;
+    }
+    contentRef.current.style.overflow = savedOv;
+    contentRef.current.style.maxHeight = savedMH;
+    contentRef.current.style.width = savedCW;
+
+    dimsRef.current = { pw, bw, th };
+    setDims({ pw, bw, th });
   }, []);
 
-  // Content height measurement
-  const [contentHeight, setContentHeight] = React.useState(0);
-  const contentRef = React.useRef<HTMLDivElement>(null);
-
+  // Measure on prop changes
   React.useLayoutEffect(() => {
-    if (!hasDesc) {
-      setContentHeight(0);
-      return;
-    }
-    const el = contentRef.current;
-    if (!el) {
-      return;
-    }
-    const measure = () => {
-      const h = el.scrollHeight;
-      setContentHeight((prev) => (prev === h ? prev : h));
-    };
     measure();
-    let rafId = 0;
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(measure);
+    const t = setTimeout(measure, 100);
+    return () => clearTimeout(t);
+  }, [headerLayer.current.key, open, description, t.action, measure]);
+
+  // ResizeObserver for content changes
+  React.useEffect(() => {
+    if (!contentRef.current) {
+      return;
+    }
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(contentRef.current);
+    return () => ro.disconnect();
+  }, [measure]);
+
+  // ── Flush: constrain wrapper/content during morph ──────────────────────
+  const flush = React.useCallback(() => {
+    const { pw: p, bw: b, th: h } = aDims.current;
+    if (p <= 0 || b <= 0 || h <= 0) {
+      return;
+    }
+    const tVal = Math.max(0, Math.min(1, morphTRef.current));
+
+    // Update SVG path
+    const pathFn = isCenter ? morphPathCenter : morphPath;
+    morphPathElRef.current?.setAttribute("d", pathFn(p, b, h, tVal));
+
+    if (tVal >= 1) {
+      // Fully expanded: clear all constraints
+      if (wrapperRef.current) {
+        wrapperRef.current.style.width = "";
+      }
+      if (contentRef.current) {
+        contentRef.current.style.width = "";
+        contentRef.current.style.minWidth = "";
+        contentRef.current.style.overflow = "";
+        contentRef.current.style.maxHeight = "";
+        contentRef.current.style.clipPath = "";
+      }
+    } else if (tVal > 0) {
+      // Morphing: lock content + clip
+      const pillW = Math.min(p, b);
+      const currentW = pillW + (b - pillW) * tVal;
+      const currentH = PH + (h - PH) * tVal;
+      if (wrapperRef.current) {
+        wrapperRef.current.style.width = `${currentW}px`;
+      }
+      if (contentRef.current) {
+        contentRef.current.style.width = `${b}px`;
+        contentRef.current.style.minWidth = "";
+        contentRef.current.style.overflow = "hidden";
+        contentRef.current.style.maxHeight = `${currentH}px`;
+        const clip = b - currentW;
+        // Right-aligned: clip from left (content is scaleX(-1) flipped)
+        // Left-aligned: clip from right
+        contentRef.current.style.clipPath = isRight
+          ? `inset(0 0 0 ${clip}px)`
+          : `inset(0 ${clip}px 0 0)`;
+      }
+    } else {
+      // Collapsed: constrain to pill
+      const pillW = Math.min(p, b);
+      if (wrapperRef.current) {
+        wrapperRef.current.style.width = `${pillW}px`;
+      }
+      if (contentRef.current) {
+        contentRef.current.style.width = "";
+        // Override CSS min-width when collapsed
+        contentRef.current.style.minWidth = "0";
+        contentRef.current.style.clipPath = "";
+        contentRef.current.style.overflow = "hidden";
+        contentRef.current.style.maxHeight = `${PH}px`;
+      }
+    }
+  }, [isCenter, isRight]);
+
+  // ── SVG path morphing ──────────────────────────────────────────────────
+  const morphPathElRef = React.useRef<SVGPathElement | null>(null);
+  const morphTRef = React.useRef(0);
+  const morphCtrlRef = React.useRef<ReturnType<typeof animate> | null>(null);
+
+  // Drive morph animation when open changes
+  React.useEffect(() => {
+    morphCtrlRef.current?.stop();
+
+    if (reducedMotion) {
+      morphTRef.current = open ? 1 : 0;
+      aDims.current = { ...dimsRef.current };
+      flush();
+      return;
+    }
+
+    const from = morphTRef.current;
+    const to = open ? 1 : 0;
+    if (from === to) {
+      aDims.current = { ...dimsRef.current };
+      flush();
+      return;
+    }
+
+    const duration = open ? 0.6 : 0.9;
+    const transition = preset.spring
+      ? {
+          type: "spring" as const,
+          duration,
+          bounce: open ? preset.bounce : preset.bounce * 0.875,
+        }
+      : { duration, ease: [0.4, 0, 0.2, 1] as const };
+    morphCtrlRef.current = animate(from, to, {
+      ...transition,
+      onUpdate: (v: number) => {
+        morphTRef.current = v;
+        aDims.current = { ...dimsRef.current };
+        flush();
+      },
+      onComplete: () => {
+        morphTRef.current = to;
+        aDims.current = { ...dimsRef.current };
+        flush();
+      },
     });
-    ro.observe(el);
-    return () => {
-      cancelAnimationFrame(rafId);
-      ro.disconnect();
-    };
-  }, [hasDesc]);
+  }, [open, preset.bounce, preset.spring, reducedMotion, flush]);
+
+  // Update path when dimensions change
+  React.useLayoutEffect(() => {
+    aDims.current = { ...dimsRef.current };
+    flush();
+  }, [dims, flush]);
+
+  // ── Squish animations ──────────────────────────────────────────────────
+  // Separate ref so squish transform doesn't clobber wrapper's scaleX(-1)
+  const squishRef = React.useRef<HTMLDivElement>(null);
+  useLandingSquish(squishRef, ready, preset, reducedMotion);
+  useExpandSquish(headerRef, open, preset, reducedMotion);
+  useBodySquish(squishRef, open, preset, reducedMotion);
+  useErrorShake(squishRef, state, reducedMotion);
 
   // Timer logic
   const isDocumentHidden = useIsDocumentHidden();
@@ -383,12 +469,26 @@ const MochiToast = React.memo(function MochiToast({
     remainingTime.current = duration;
   }, [duration]);
 
+  // Pre-dismiss collapse
+  const preDismissRef = React.useRef(false);
+
   const deleteToast = React.useCallback(() => {
+    if (open && !preDismissRef.current) {
+      preDismissRef.current = true;
+      setIsExpanded(false);
+      setTimeout(() => {
+        setExiting(true);
+        setTimeout(() => {
+          removeToast(t);
+        }, EXIT_DURATION);
+      }, PRE_DISMISS_COLLAPSE_MS + PRE_DISMISS_DELAY_MS);
+      return;
+    }
     setExiting(true);
     setTimeout(() => {
       removeToast(t);
     }, EXIT_DURATION);
-  }, [t, removeToast]);
+  }, [t, removeToast, open]);
 
   React.useEffect(() => {
     if (
@@ -512,83 +612,6 @@ const MochiToast = React.memo(function MochiToast({
     [exiting, dismissible]
   );
 
-  // Derived SVG values
-  const resolvedRoundness = Math.max(0, roundness);
-  const blur = resolvedRoundness * BLUR_RATIO;
-  const filterId = `mochi-gooey-${t.id}`;
-
-  const minExpanded = HEIGHT * MIN_EXPAND_RATIO;
-  const rawExpanded = hasDesc
-    ? Math.max(minExpanded, HEIGHT + contentHeight)
-    : minExpanded;
-
-  const frozenExpandedRef = React.useRef(rawExpanded);
-  if (open) {
-    frozenExpandedRef.current = rawExpanded;
-  }
-
-  const expanded = open ? rawExpanded : frozenExpandedRef.current;
-  const svgHeight = hasDesc ? Math.max(expanded, minExpanded) : HEIGHT;
-  const expandedContent = Math.max(0, expanded - HEIGHT);
-  const resolvedPillWidth = Math.max(pillWidth || HEIGHT, HEIGHT);
-  const pillHeight = HEIGHT + blur * 3;
-
-  let pillX = 0;
-  if (pill === "right") {
-    pillX = WIDTH - resolvedPillWidth;
-  } else if (pill === "center") {
-    pillX = (WIDTH - resolvedPillWidth) / 2;
-  }
-
-  const pillAnimate = React.useMemo(
-    () => ({
-      x: pillX,
-      width: resolvedPillWidth,
-      height: open ? pillHeight : HEIGHT,
-    }),
-    [pillX, resolvedPillWidth, open, pillHeight]
-  );
-
-  const bodyAnimate = React.useMemo(
-    () => ({
-      height: open ? expandedContent : 0,
-      opacity: open ? 1 : 0,
-    }),
-    [open, expandedContent]
-  );
-
-  const bodyTransition = React.useMemo(
-    () => (open ? SPRING : { ...SPRING, bounce: 0 }),
-    [open]
-  );
-
-  const pillTransition = React.useMemo(
-    () => (ready ? SPRING : { duration: 0 }),
-    [ready]
-  );
-
-  const viewBox = `0 0 ${WIDTH} ${svgHeight}`;
-  const canvasStyle = React.useMemo<React.CSSProperties>(
-    () => ({ filter: `url(#${filterId})` }),
-    [filterId]
-  );
-
-  const rootStyle = React.useMemo<
-    React.CSSProperties & Record<string, string>
-  >(() => {
-    let translateY = 0;
-    if (open) {
-      translateY = expand === "bottom" ? 3 : -3;
-    }
-    return {
-      "--_h": `${open ? expanded : HEIGHT}px`,
-      "--_pw": `${resolvedPillWidth}px`,
-      "--_px": `${pillX}px`,
-      "--_ht": `translateY(${translateY}px) scale(${open ? 0.9 : 1})`,
-      "--_co": `${open ? 1 : 0}`,
-    };
-  }, [open, expanded, resolvedPillWidth, pillX, expand]);
-
   const handleEnter = React.useCallback(() => {
     onActiveChange?.();
     if (hasDesc && !isLoading && allowExpand) {
@@ -599,6 +622,27 @@ const MochiToast = React.memo(function MochiToast({
   const handleLeave = React.useCallback(() => {
     setIsExpanded(false);
   }, []);
+
+  // ── Wrapper style: scaleX(-1) for right alignment ──────────────────────
+  const wrapperStyle = React.useMemo<React.CSSProperties>(() => {
+    if (isCenter) {
+      return { margin: "0 auto" };
+    }
+    if (isRight) {
+      return { marginLeft: "auto", transform: "scaleX(-1)" };
+    }
+    return {};
+  }, [isCenter, isRight]);
+
+  // Content style: counter-flip for right alignment
+  // textAlign "right" ensures the header-stack (inline-flex) aligns with the
+  // SVG pill after the double scaleX(-1) flip (wrapper + content-inner).
+  const contentStyle = React.useMemo<React.CSSProperties>(() => {
+    if (isRight) {
+      return { transform: "scaleX(-1)", textAlign: "right" };
+    }
+    return {};
+  }, [isRight]);
 
   // Custom rendering bypass
   if (isCustom) {
@@ -625,11 +669,8 @@ const MochiToast = React.memo(function MochiToast({
   return (
     <button
       className={t.className}
-      data-edge={expand}
       data-exiting={exiting}
-      data-expanded={open}
       data-mochi-toast=""
-      data-position={pill}
       data-ready={ready}
       data-state={state}
       data-testid={t.testId}
@@ -637,107 +678,104 @@ const MochiToast = React.memo(function MochiToast({
       onMouseLeave={handleLeave}
       onPointerDown={handlePointerDown}
       ref={buttonRef}
-      style={rootStyle}
       type="button"
     >
-      <div data-edge={expand} data-mochi-canvas="" style={canvasStyle}>
-        <svg
-          data-mochi-svg=""
-          height={svgHeight}
-          viewBox={viewBox}
-          width={WIDTH}
-        >
-          <title>Notification</title>
-          <GooeyDefs blur={blur} filterId={filterId} />
-          <motion.rect
-            animate={pillAnimate}
-            data-mochi-pill=""
-            fill={fill}
-            initial={false}
-            rx={resolvedRoundness}
-            ry={resolvedRoundness}
-            transition={pillTransition}
-          />
-          <motion.rect
-            animate={bodyAnimate}
-            data-mochi-body=""
-            fill={fill}
-            initial={false}
-            rx={resolvedRoundness}
-            ry={resolvedRoundness}
-            transition={bodyTransition}
-            width={WIDTH}
-            y={HEIGHT}
-          />
-        </svg>
-      </div>
+      <div data-mochi-squish="" ref={squishRef}>
+        <div data-mochi-wrapper="" ref={wrapperRef} style={wrapperStyle}>
+          {/* SVG background — absolute, behind content */}
+          <svg aria-hidden data-mochi-svg="">
+            <title>Notification</title>
+            <path fill={fill} ref={morphPathElRef} />
+          </svg>
 
-      <div data-edge={expand} data-mochi-header="" ref={headerRef}>
-        <div data-mochi-header-stack="">
+          {/* Content — natural flow, padding centers within pill */}
           <div
-            data-layer="current"
-            data-mochi-header-inner=""
-            key={headerLayer.current.key}
-            ref={innerRef}
+            data-expanded={open || undefined}
+            data-mochi-content=""
+            ref={contentRef}
           >
-            <div data-mochi-badge="" data-state={headerLayer.current.state}>
-              {headerLayer.current.icon ?? stateIcon}
-            </div>
-            <span data-mochi-title="" data-state={headerLayer.current.state}>
-              {headerLayer.current.title}
-            </span>
-          </div>
-          {headerLayer.prev && (
-            <div
-              data-exiting="true"
-              data-layer="prev"
-              data-mochi-header-inner=""
-              key={headerLayer.prev.key}
-            >
-              <div data-mochi-badge="" data-state={headerLayer.prev.state}>
-                {headerLayer.prev.icon ??
-                  (headerLayer.prev.state in STATE_ICON
-                    ? STATE_ICON[
-                        headerLayer.prev.state as keyof typeof STATE_ICON
-                      ]
-                    : null)}
+            <div data-mochi-content-inner="" style={contentStyle}>
+              <div data-mochi-header-stack="">
+                <div
+                  data-layer="current"
+                  data-mochi-header-inner=""
+                  key={headerLayer.current.key}
+                  ref={headerRef}
+                >
+                  <div
+                    data-mochi-badge=""
+                    data-state={headerLayer.current.state}
+                  >
+                    {headerLayer.current.icon ?? stateIcon}
+                  </div>
+                  <span
+                    data-mochi-title=""
+                    data-state={headerLayer.current.state}
+                  >
+                    {headerLayer.current.title}
+                  </span>
+                </div>
+                {headerLayer.prev && (
+                  <div
+                    data-exiting="true"
+                    data-layer="prev"
+                    data-mochi-header-inner=""
+                    key={headerLayer.prev.key}
+                  >
+                    <div
+                      data-mochi-badge=""
+                      data-state={headerLayer.prev.state}
+                    >
+                      {headerLayer.prev.icon ??
+                        (headerLayer.prev.state in STATE_ICON
+                          ? STATE_ICON[
+                              headerLayer.prev.state as keyof typeof STATE_ICON
+                            ]
+                          : null)}
+                    </div>
+                    <span
+                      data-mochi-title=""
+                      data-state={headerLayer.prev.state}
+                    >
+                      {headerLayer.prev.title}
+                    </span>
+                  </div>
+                )}
               </div>
-              <span data-mochi-title="" data-state={headerLayer.prev.state}>
-                {headerLayer.prev.title}
-              </span>
+
+              {/* Description + action (visible when expanded) */}
+              {hasDesc && (
+                <div data-mochi-body="" data-visible={open}>
+                  {description && (
+                    <div data-mochi-desc-text="">{description}</div>
+                  )}
+                  {t.action && isAction(t.action) && (
+                    <a
+                      data-mochi-action-button=""
+                      data-state={state}
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (isAction(t.action)) {
+                          t.action.onClick(
+                            e as unknown as React.MouseEvent<HTMLButtonElement>
+                          );
+                          if (!e.defaultPrevented) {
+                            deleteToast();
+                          }
+                        }
+                      }}
+                    >
+                      {isAction(t.action) ? t.action.label : null}
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
-
-      {hasDesc && (
-        <div data-edge={expand} data-mochi-content="" data-visible={open}>
-          <div data-mochi-description="" ref={contentRef}>
-            {description}
-            {t.action && isAction(t.action) && (
-              <a
-                data-mochi-action-button=""
-                data-state={state}
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (isAction(t.action)) {
-                    t.action.onClick(
-                      e as unknown as React.MouseEvent<HTMLButtonElement>
-                    );
-                    if (!e.defaultPrevented) {
-                      deleteToast();
-                    }
-                  }
-                }}
-              >
-                {isAction(t.action) ? t.action.label : null}
-              </a>
-            )}
-          </div>
-        </div>
-      )}
     </button>
   );
 });
@@ -840,10 +878,16 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
       toastOptions,
       icons,
       fill: fillProp,
-      roundness = DEFAULT_ROUNDNESS,
       customAriaLabel,
       containerAriaLabel = "Notifications",
+      preset: presetProp,
     } = props;
+
+    const reducedMotion = useReducedMotion();
+    const presetConfig = React.useMemo(
+      () => resolvePreset(presetProp as Parameters<typeof resolvePreset>[0]),
+      [presetProp]
+    );
 
     const [toasts, setToasts] = React.useState<ToastT[]>([]);
     const resolvedTheme = useResolvedTheme(theme);
@@ -879,7 +923,6 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
       undefined
     );
 
-    // Track the latest (most recently added) non-exiting toast
     const latestId = React.useMemo(() => {
       for (let i = filteredToasts.length - 1; i >= 0; i--) {
         if (!filteredToasts[i].delete) {
@@ -970,7 +1013,6 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
       return () => document.removeEventListener("keydown", handleKeyDown);
     }, [hotkey]);
 
-    // Compute offset styles for viewport
     const viewportStyle = React.useMemo(() => {
       if (offset === undefined) {
         return style;
@@ -1028,8 +1070,8 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
           const count = toastsForPosition.length;
           const liftDir = pos.startsWith("top") ? 1 : -1;
           const viewportHeight = expanded
-            ? count * HEIGHT + (count - 1) * EXPANDED_GAP
-            : HEIGHT + Math.min(count - 1, VISIBLE_TOASTS - 1) * STACK_GAP;
+            ? count * PH + (count - 1) * EXPANDED_GAP
+            : PH + Math.min(count - 1, VISIBLE_TOASTS - 1) * STACK_GAP;
 
           return (
             <section
@@ -1054,7 +1096,6 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
               style={{
                 ...viewportStyle,
                 height: viewportHeight,
-                width: WIDTH,
                 pointerEvents: "auto" as const,
               }}
             >
@@ -1064,7 +1105,7 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
                 const isVisible = !t.delete && indexFromFront < VISIBLE_TOASTS;
                 const zIndex = count - indexFromFront;
 
-                const expandedOffset = indexFromFront * (HEIGHT + EXPANDED_GAP);
+                const expandedOffset = indexFromFront * (PH + EXPANDED_GAP);
 
                 const stackTransform = expanded
                   ? `translateY(${liftDir * expandedOffset}px)`
@@ -1127,8 +1168,9 @@ const Toaster = React.forwardRef<HTMLElement, ToasterProps>(
                       interacting={interacting}
                       onActiveChange={() => setActiveId(t.id)}
                       position={pos}
+                      preset={presetConfig}
+                      reducedMotion={reducedMotion}
                       removeToast={removeToast}
-                      roundness={roundness}
                       toast={t}
                       unstyled={toastOptions?.unstyled}
                     />
@@ -1148,11 +1190,15 @@ export {
   Toaster,
   type ExternalToast,
   type ToastT,
+  type ToastToDismiss,
   type ToasterProps,
   useMochi,
 };
+export type { AnimationPresetName, PresetConfig } from "./presets";
+export { animationPresets } from "./presets";
 export type {
   Action,
+  AnimationPreset,
   ToastClassnames,
   ToastColor,
   ToastToDismiss,

@@ -38,41 +38,22 @@
   );
 
   --mochi-duration: 600ms;
-  --mochi-height: 40px;
-  --mochi-width: 350px;
 
-  --mochi-state-success: oklch(0.723 0.219 142.136);
-  --mochi-state-loading: oklch(0.556 0 0);
-  --mochi-state-error: oklch(0.637 0.237 25.331);
-  --mochi-state-warning: oklch(0.795 0.184 86.047);
-  --mochi-state-info: oklch(0.685 0.169 237.323);
-  --mochi-state-action: oklch(0.623 0.214 259.815);
+  --mochi-state-success: #4caf50;
+  --mochi-state-loading: #555;
+  --mochi-state-error: #e53935;
+  --mochi-state-warning: #c49000;
+  --mochi-state-info: #1e88e5;
+  --mochi-state-action: #555;
 }
 
 /* ---------------------------------- Toast --------------------------------- */
 
 [data-mochi-toast] {
-  position: relative;
-  width: var(--mochi-width);
-  height: var(--_h, var(--mochi-height));
   padding: 0;
-  contain: layout style;
-  overflow: visible;
   font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    Segoe UI,
-    Roboto,
-    Helvetica Neue,
-    Arial,
-    Noto Sans,
-    sans-serif,
-    Apple Color Emoji,
-    Segoe UI Emoji,
-    Segoe UI Symbol,
-    Noto Color Emoji;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    sans-serif;
   pointer-events: auto;
   touch-action: none;
   cursor: pointer;
@@ -92,8 +73,7 @@
   transform: scale(1);
   transition:
     transform calc(var(--mochi-duration) * 0.66) var(--mochi-spring-easing),
-    opacity calc(var(--mochi-duration) * 0.66) var(--mochi-spring-easing),
-    height var(--mochi-duration) var(--mochi-spring-easing);
+    opacity calc(var(--mochi-duration) * 0.66) var(--mochi-spring-easing);
 }
 
 /* Exit */
@@ -103,62 +83,46 @@
   transform: scale(0.95);
 }
 
-/* ------------------------------- SVG Canvas ------------------------------- */
+/* --------------------------------- Wrapper -------------------------------- */
 
-[data-mochi-canvas] {
-  position: absolute;
-  right: 0;
-  left: 0;
-  contain: layout style;
-  overflow: visible;
-  pointer-events: none;
-  transform: translateZ(0);
+[data-mochi-wrapper] {
+  position: relative;
+  width: fit-content;
+  pointer-events: auto;
+  cursor: default;
 }
 
-[data-mochi-canvas][data-edge="top"] {
-  bottom: 0;
-  transform: scaleY(-1) translateZ(0);
-}
-
-[data-mochi-canvas][data-edge="bottom"] {
-  top: 0;
-}
+/* --------------------------------- SVG ------------------------------------ */
 
 [data-mochi-svg] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.06))
+    drop-shadow(0 1px 4px rgba(0, 0, 0, 0.04));
+}
+
+/* --------------------------------- Content -------------------------------- */
+
+[data-mochi-content] {
+  position: relative;
+  z-index: 1;
+  padding: 7px 10px;
+  transition: padding 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+[data-mochi-content][data-expanded="true"] {
+  min-width: 300px;
+  max-width: 380px;
+  padding: 7px 10px 16px 10px;
 }
 
 /* --------------------------------- Header --------------------------------- */
 
-[data-mochi-header] {
-  position: absolute;
-  left: var(--_px, 0px);
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  max-width: var(--_pw);
-  height: var(--mochi-height);
-  padding: 0.5rem;
-  overflow: hidden;
-  transform: var(--_ht);
-}
-
-[data-mochi-toast][data-ready="true"] [data-mochi-header] {
-  transition:
-    transform var(--mochi-duration) var(--mochi-spring-easing),
-    left var(--mochi-duration) var(--mochi-spring-easing),
-    max-width var(--mochi-duration) var(--mochi-spring-easing);
-}
-
-[data-mochi-header][data-edge="top"] {
-  bottom: 0;
-}
-
-[data-mochi-header][data-edge="bottom"] {
-  top: 0;
-}
-
-/* Header inner morphing */
 [data-mochi-header-stack] {
   position: relative;
   display: inline-flex;
@@ -168,7 +132,7 @@
 
 [data-mochi-header-inner] {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
   align-items: center;
   white-space: nowrap;
   opacity: 1;
@@ -208,22 +172,20 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 2px;
+  width: 18px;
+  height: 18px;
+  line-height: 0;
   color: var(--mochi-tone, currentColor);
-  background-color: var(--mochi-tone-bg, transparent);
-  border-radius: 9999px;
 }
 
 /* ---------------------------------- Title --------------------------------- */
 
 [data-mochi-title] {
-  font-size: 0.825rem;
-  font-weight: 500;
-  line-height: 1rem;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
   color: var(--mochi-tone, currentColor);
-  text-transform: capitalize;
+  white-space: nowrap;
 }
 
 /* ------------------------------ State Colors ------------------------------ */
@@ -278,74 +240,44 @@
 
 :is([data-mochi-badge], [data-mochi-title])[data-state] {
   --mochi-tone: var(--_c);
-  --mochi-tone-bg: color-mix(in oklch, var(--_c) 20%, transparent);
 }
 
-/* --------------------------------- Content -------------------------------- */
+/* ---------------------------------- Body ---------------------------------- */
 
-[data-mochi-content] {
-  position: absolute;
-  left: 0;
-  z-index: 10;
-  width: 100%;
-  pointer-events: none;
-  opacity: var(--_co, 0);
+[data-mochi-body] {
+  overflow: hidden;
 }
 
-[data-mochi-content]:not([data-visible="true"]) {
-  content-visibility: hidden;
+[data-mochi-body]:not([data-visible="true"]) {
+  display: none;
 }
 
-[data-mochi-toast][data-ready="true"] [data-mochi-content] {
-  transition: opacity calc(var(--mochi-duration) * 0.08) ease
-    calc(var(--mochi-duration) * 0.04);
-}
-
-[data-mochi-content][data-edge="top"] {
-  top: 0;
-}
-
-[data-mochi-content][data-edge="bottom"] {
-  top: var(--mochi-height);
-}
-
-[data-mochi-content][data-visible="true"] {
-  pointer-events: auto;
-}
-
-[data-mochi-toast][data-ready="true"]
-  [data-mochi-content][data-visible="true"] {
-  transition: opacity calc(var(--mochi-duration) * 0.6) ease
-    calc(var(--mochi-duration) * 0.3);
-}
-
-[data-mochi-description] {
-  width: 100%;
-  padding: 1rem;
-  contain: layout style paint;
-  content-visibility: auto;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
+[data-mochi-desc-text] {
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
   text-align: left;
 }
 
 /* --------------------------------- Button --------------------------------- */
 
 [data-mochi-action-button] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.75rem;
-  padding: 0 0.625rem;
-  margin-top: 0.75rem;
-  font-size: 0.75rem;
-  font-weight: 500;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 10px 20px;
+  margin-top: 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--mochi-btn-color, currentColor);
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   background-color: var(--mochi-btn-bg, transparent);
   border: 0;
-  border-radius: 9999px;
+  border-radius: 999px;
   transition: background-color 150ms ease;
 }
 
@@ -355,8 +287,8 @@
 
 [data-mochi-action-button][data-state] {
   --mochi-btn-color: var(--_c);
-  --mochi-btn-bg: color-mix(in oklch, var(--_c) 15%, transparent);
-  --mochi-btn-bg-hover: color-mix(in oklch, var(--_c) 25%, transparent);
+  --mochi-btn-bg: color-mix(in srgb, var(--_c) 20%, #fff);
+  --mochi-btn-bg-hover: color-mix(in srgb, var(--_c) 30%, #fff);
 }
 
 /* -------------------------------- Animations ------------------------------ */
@@ -430,7 +362,7 @@
 @media (prefers-reduced-motion: no-preference) {
   [data-mochi-toast][data-ready="true"]:hover,
   [data-mochi-toast][data-ready="true"][data-exiting="true"] {
-    will-change: transform, opacity, height;
+    will-change: transform, opacity;
   }
 }
 
@@ -447,12 +379,12 @@
 
 /* --------------------------------- Themes -------------------------------- */
 
-[data-mochi-viewport][data-theme="dark"] [data-mochi-description] {
-  color: rgba(0, 0, 0, 0.5);
+[data-mochi-viewport][data-theme="dark"] [data-mochi-desc-text] {
+  color: #e0e0e0;
 }
 
-[data-mochi-viewport][data-theme="light"] [data-mochi-description] {
-  color: rgba(255, 255, 255, 0.5);
+[data-mochi-viewport][data-theme="light"] [data-mochi-desc-text] {
+  color: #444;
 }
 
 /* --------------------------------- Colors -------------------------------- */
@@ -461,12 +393,11 @@
 [data-mochi-viewport][data-color="white"][data-theme="light"]
   [data-mochi-toast] {
   color: #1a1a1a;
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.12));
 }
 
 [data-mochi-viewport][data-color="white"][data-theme="light"]
-  [data-mochi-description] {
-  color: rgba(0, 0, 0, 0.5);
+  [data-mochi-desc-text] {
+  color: #444;
 }
 
 /* Mocha toast: light text on dark brown background */
@@ -476,8 +407,8 @@
 }
 
 [data-mochi-viewport][data-color="mocha"][data-theme="light"]
-  [data-mochi-description] {
-  color: rgba(255, 255, 255, 0.5);
+  [data-mochi-desc-text] {
+  color: #e0e0e0;
 }
 
 /* Black toast: inherits existing light theme behavior (light text on dark bg) */
